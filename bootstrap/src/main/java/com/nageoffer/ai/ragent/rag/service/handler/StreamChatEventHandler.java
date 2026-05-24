@@ -66,7 +66,7 @@ public class StreamChatEventHandler implements StreamCallback {
 
         // 计算配置
         this.messageChunkSize = resolveMessageChunkSize(params.getModelProperties());
-        this.sendTitleOnComplete = shouldSendTitle();
+        this.sendTitleOnComplete = shouldSendTitle(); // 判断是否需要发送标题
 
         // 初始化（发送初始事件、注册任务）
         initialize();
@@ -76,7 +76,9 @@ public class StreamChatEventHandler implements StreamCallback {
      * 初始化：发送元数据事件并注册任务
      */
     private void initialize() {
+        // ① 发送 META 事件（包含 conversationId 和 taskId）  告诉前端这次会话的 ID，前端可以用它来关联后续的流式数据
         sender.sendEvent(SSEEventType.META.value(), new MetaPayload(conversationId, taskId));
+        // ② 向任务管理器注册这个任务 让让用户可以通过 /rag/v3/stop?taskId=xxx 中途取消回答
         taskManager.register(taskId, sender, this::buildCompletionPayloadOnCancel);
     }
 
@@ -91,6 +93,8 @@ public class StreamChatEventHandler implements StreamCallback {
 
     /**
      * 判断是否需要发送标题
+     * 如果这是一个新会话（没有标题），则在回答完成后自动生成标题
+     * 如果已有标题，则不再发送
      */
     private boolean shouldSendTitle() {
         ConversationDO existingConversation = conversationGroupService.findConversation(
@@ -121,8 +125,8 @@ public class StreamChatEventHandler implements StreamCallback {
         if (StrUtil.isBlank(chunk)) {
             return;
         }
-        answer.append(chunk);
-        sendChunked(TYPE_RESPONSE, chunk);
+        answer.append(chunk);  // 累积完整答案  将内容追加到 answer 缓冲区（用于最后保存到数据库
+        sendChunked(TYPE_RESPONSE, chunk);  // 分块发送给前端
     }
 
     @Override
@@ -141,13 +145,18 @@ public class StreamChatEventHandler implements StreamCallback {
         if (taskManager.isCancelled(taskId)) {
             return;
         }
+        // ① 将完整答案保存到会话记忆
         String messageId = memoryService.append(conversationId, UserContext.getUserId(),
                 ChatMessage.assistant(answer.toString()));
+        // ② 发送 FINISH 事件（包含 messageId 和标题）
         String title = resolveTitleForEvent();
         String messageIdText = StrUtil.isBlank(messageId)? null : messageId;
         sender.sendEvent(SSEEventType.FINISH.value(), new CompletionPayload(messageIdText, title));
+        // ③ 发送 DONE 事件
         sender.sendEvent(SSEEventType.DONE.value(), "[DONE]");
+        // ④ 注销任务
         taskManager.unregister(taskId);
+        // ⑤ 关闭 SSE 连接
         sender.complete();
     }
 
@@ -160,13 +169,18 @@ public class StreamChatEventHandler implements StreamCallback {
         sender.fail(t);
     }
 
+    /**
+     * 分块发送给前端
+     * 把一段字符串按固定大小切成多个小块，然后一块一块地通过 SSE 发给前端。
+     */
     private void sendChunked(String type, String content) {
         int length = content.length();
         int idx = 0;
         int count = 0;
         StringBuilder buffer = new StringBuilder();
         while (idx < length) {
-            int codePoint = content.codePointAt(idx);
+            //所以这里是按照一个Unicode字符来处理，等处理到一个messageChunkSize时就可以发送出去
+            int codePoint = content.codePointAt(idx); //从当前位置读取一个完整 Unicode 字符 为何不用charAt() 因为可能用户输入奇怪的字符
             buffer.appendCodePoint(codePoint);
             idx += Character.charCount(codePoint);
             count++;
@@ -181,6 +195,12 @@ public class StreamChatEventHandler implements StreamCallback {
         }
     }
 
+    /**
+     * 解析标题
+     * 如果不需要发送标题，则返回 null
+     * 如果已有标题，则返回标题
+     * 如果没有标题，则返回默认标题
+     */
     private String resolveTitleForEvent() {
         if (!sendTitleOnComplete) {
             return null;

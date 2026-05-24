@@ -56,6 +56,7 @@ import static com.nageoffer.ai.ragent.rag.constant.RAGConstant.MULTI_CHANNEL_KEY
 /**
  * 检索引擎
  * 负责协调多通道检索（知识库）和 MCP（模型控制协议）工具的调用，并对检索结果进行重排序和格式化，最终生成用于 LLM 的上下文
+ * 并行执行向量检索和 MCP 工具调用，MultiChannelRetrievalEngine 协调多个搜索通道。
  */
 @Slf4j
 @Service
@@ -91,9 +92,9 @@ public class RetrievalEngine {
         int finalTopK = topK > 0 ? topK : DEFAULT_TOP_K;
         List<CompletableFuture<SubQuestionContext>> tasks = subIntents.stream()
                 .map(si -> CompletableFuture.supplyAsync(
-                        () -> buildSubQuestionContext(
+                        () -> buildSubQuestionContext(   //负责把“一个子问题”的完整检索结果做出来（KB + MCP + intentChunks），相当于单题处理器。
                                 si,
-                                resolveSubQuestionTopK(si, finalTopK)
+                                resolveSubQuestionTopK(si, finalTopK)  //计算该子问题的实际 TopK 值（可能因节点配置而不同）
                         ),
                         ragContextExecutor
                 ))
@@ -125,12 +126,15 @@ public class RetrievalEngine {
                 .build();
     }
 
+    //构建单问题上下文
     private SubQuestionContext buildSubQuestionContext(SubQuestionIntent intent, int topK) {
-        List<NodeScore> kbIntents = filterKbIntents(intent.nodeScores());
-        List<NodeScore> mcpIntents = filterMCPIntents(intent.nodeScores());
-
+        List<NodeScore> kbIntents = filterKbIntents(intent.nodeScores());  //KB节点
+        List<NodeScore> mcpIntents = filterMCPIntents(intent.nodeScores()); //MCP节点
+        //这个方法同时处理两种检索路
+        //1.知识库检索
         KbResult kbResult = retrieveAndRerank(intent, kbIntents, topK);
 
+        //2.MCP检索
         String mcpContext = CollUtil.isNotEmpty(mcpIntents)
                 ? executeMcpAndMerge(intent.subQuestion(), mcpIntents)
                 : "";
@@ -169,6 +173,9 @@ public class RetrievalEngine {
                 .toList();
     }
 
+    /**
+     * 保留KB节点
+     */
     private List<NodeScore> filterKbIntents(List<NodeScore> nodeScores) {
         return nodeScores.stream()
                 .filter(ns -> ns.getScore() >= INTENT_MIN_SCORE)
@@ -198,6 +205,7 @@ public class RetrievalEngine {
     private KbResult retrieveAndRerank(SubQuestionIntent intent, List<NodeScore> kbIntents, int topK) {
         // 使用多通道检索引擎（是否启用全局检索由置信度阈值决定）
         List<SubQuestionIntent> subIntents = List.of(intent);
+        //返回相关文档片段（RetrievedChunk） 检查这所有的 还需要问题文本做向量匹配；意图节点信息本身不够直接产出 chunks
         List<RetrievedChunk> chunks = multiChannelRetrievalEngine.retrieveKnowledgeChannels(subIntents, topK);
 
         if (CollUtil.isEmpty(chunks)) {
@@ -260,6 +268,13 @@ public class RetrievalEngine {
         }
     }
 
+    /**
+     * 构建 MCP 请求
+     * 以意图节点为单位 遍历子问题中的mcp意图节点 得到MCPRequest请求这么个数据结构
+     * @param question 问题文本
+     * @param intentNode 意图节点
+     * @return MCP 请求
+     */
     private MCPRequest buildMcpRequest(String question, IntentNode intentNode) {
         String toolId = intentNode.getMcpToolId();
         Optional<MCPToolExecutor> executorOpt = mcpToolRegistry.getExecutor(toolId);
@@ -279,7 +294,14 @@ public class RetrievalEngine {
                 .parameters(params != null ? params : new HashMap<>())
                 .build();
     }
-
+    /**
+     * 子问题上下文
+     * 每个子问题独立构建
+     * @param question  子问题文本
+     * @param kbContext 面向 LLM 的KB查询到的格式化文本  提供给 LLM 的背景知识
+     * @param mcpContext  面向 LLM 的工具调用MCP格式化文本  提供实时数据和外部能力
+     * @param intentChunks  原始检索片段（结构化）  后续精细处理、溯源
+     */
     private record SubQuestionContext(String question,
                                       String kbContext,
                                       String mcpContext,

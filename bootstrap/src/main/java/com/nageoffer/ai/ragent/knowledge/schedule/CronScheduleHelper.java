@@ -33,6 +33,13 @@ public final class CronScheduleHelper {
     private CronScheduleHelper() {
     }
 
+    /**
+     * 获取下一次执行时间
+     *
+     * @param cron 定时表达式
+     * @param from 起始时间
+     * @return 下一次执行时间
+     */
     public static Date nextRunTime(String cron, Date from) {
         if (!StringUtils.hasText(cron) || from == null) {
             return null;
@@ -46,10 +53,19 @@ public final class CronScheduleHelper {
         return Date.from(next.atZone(ZoneId.systemDefault()).toInstant());
     }
 
+    /**
+     * 判断定时任务间隔时间是否小于指定时间
+     *
+     * @param cron 定时任务表达式
+     * @param from 起始时间
+     * @param minSeconds 最小间隔时间
+     * @return true: 间隔时间小于 minSeconds
+     */
     public static boolean isIntervalLessThan(String cron, Date from, long minSeconds) {
         if (!StringUtils.hasText(cron) || from == null) {
             return true;
         }
+        // 计算下一次执行时间
         CronExpression expression = CronExpression.parse(cron.trim());
         LocalDateTime fromTime = LocalDateTime.ofInstant(from.toInstant(), ZoneId.systemDefault());
         LocalDateTime first = expression.next(fromTime);

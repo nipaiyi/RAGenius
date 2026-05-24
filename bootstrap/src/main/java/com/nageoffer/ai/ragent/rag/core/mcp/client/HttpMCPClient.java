@@ -61,7 +61,7 @@ public class HttpMCPClient implements MCPClient {
         clientInfo.addProperty("name", "ragent-bootstrap");
         clientInfo.addProperty("version", "1.0.0");
         params.add("clientInfo", clientInfo);
-
+        // 发送 initialize 请求
         JsonObject result = sendRequest("initialize", params);
         if (result == null) {
             log.error("MCP 初始化失败，跳过 initialized 通知发送");
@@ -72,23 +72,27 @@ public class HttpMCPClient implements MCPClient {
         return true;
     }
 
+    //列出远程服务器上的所有工具
     @Override
     public List<MCPTool> listTools() {
+        // ① 发送 JSON-RPC 请求，method="tools/list"，params 为空对象
         JsonObject result = sendRequest("tools/list", new JsonObject());
         List<MCPTool> tools = new ArrayList<>();
         if (result == null || !result.has("tools")) {
             return tools;
         }
-
+        // ② 解析响应中的 tools 数组
         JsonArray toolsArray = result.getAsJsonArray("tools");
         for (JsonElement element : toolsArray) {
             JsonObject toolObj = element.getAsJsonObject();
+            // ③ 将服务端的标准 Tool Schema 转换为本地 MCPTool 对象
             MCPTool tool = convertToMcpTool(toolObj);
             tools.add(tool);
         }
         return tools;
     }
 
+    //调用指定工具
     @Override
     public String callTool(String toolName, Map<String, Object> arguments) {
         if (toolName == null || toolName.isEmpty()) {
@@ -105,6 +109,7 @@ public class HttpMCPClient implements MCPClient {
             return null;
         }
 
+        // 解析工具调用结果，提取文本内容
         String textResult = extractTextContent(result);
         boolean isError = result.has("isError") && result.get("isError").getAsBoolean();
         if (isError) {
@@ -116,6 +121,8 @@ public class HttpMCPClient implements MCPClient {
 
     /**
      * 发送 JSON-RPC 2.0 请求
+     * 其中method 就是标识三种方法中的哪一种 是调用工具 还是列出工具 还是初始化 
+     * params 就是调用工具时的参数  列出工具和初始化时没有参数 但是为了统一接口 还是传一个空对象过去
      */
     private JsonObject sendRequest(String method, JsonObject params) {
         JsonObject rpcRequest = new JsonObject();
@@ -124,7 +131,7 @@ public class HttpMCPClient implements MCPClient {
         rpcRequest.addProperty("method", method);
         rpcRequest.add("params", params);
 
-        String url = resolveMcpEndpointUrl();
+        String url = resolveMcpEndpointUrl(); //判断是否以/mcp 结尾如果不是添加上
         String requestBody = GSON.toJson(rpcRequest);
 
         Request request = new Request.Builder()

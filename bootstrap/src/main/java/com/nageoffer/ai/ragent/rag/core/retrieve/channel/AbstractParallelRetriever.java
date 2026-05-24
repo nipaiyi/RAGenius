@@ -64,12 +64,12 @@ public abstract class AbstractParallelRetriever<T> {
         // 1. 创建 Future 列表
         record RetrievalFuture<T>(T target, CompletableFuture<List<RetrievedChunk>> future) {
         }
-
+        //Stream 映射创建 Futures
         List<RetrievalFuture<T>> futures = targets.stream()
                 .map(target -> {
                     CompletableFuture<List<RetrievedChunk>> future = CompletableFuture.supplyAsync(
-                            () -> createRetrievalTask(question, target, topK),
-                            executor
+                            () -> createRetrievalTask(question, target, topK),  //函数式接口，无参数，返回结果
+                            executor //指定执行任务的线程池
                     );
                     return new RetrievalFuture<>(target, future);
                 })

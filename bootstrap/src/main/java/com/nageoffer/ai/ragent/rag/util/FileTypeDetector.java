@@ -52,13 +52,13 @@ public final class FileTypeDetector {
     }
 
     public static String detectType(String fileName, String mimeType) {
-        String extension = extractExtension(fileName);
-        String typeByExtension = mapExtension(extension);
-        if (typeByExtension != null) {
+        String extension = extractExtension(fileName);  //从文件名中提取后缀名
+        String typeByExtension = mapExtension(extension); //把后缀名映射成标准类型（主要是统一别名）
+        if (typeByExtension != null) {  //如果根据后缀名映射成功，则返回映射结果 优先使用后缀名看来是？
             return typeByExtension;
         }
 
-        String typeByMime = mapMimeType(mimeType);
+        String typeByMime = mapMimeType(mimeType);  //把 MIME 类型映射成标准类型（简化长字符串）
         if (typeByMime != null) {
             return typeByMime;
         }
@@ -70,6 +70,11 @@ public final class FileTypeDetector {
         return mimeType == null ? "" : mimeType;
     }
 
+    /**
+     * 根据扩展名映射文件类型
+     * @param extension 文件扩展名
+     * @return 文件类型
+     */
     private static String mapExtension(String extension) {
         if (extension == null || extension.isBlank()) {
             return null;
@@ -91,6 +96,11 @@ public final class FileTypeDetector {
         return separator >= 0 ? normalized.substring(0, separator).trim() : normalized;
     }
 
+    /**
+     * 从文件名中提取扩展名
+     * @param fileName 文件名
+     * @return 文件扩展名
+     */
     private static String extractExtension(String fileName) {
         if (fileName == null) {
             return "";

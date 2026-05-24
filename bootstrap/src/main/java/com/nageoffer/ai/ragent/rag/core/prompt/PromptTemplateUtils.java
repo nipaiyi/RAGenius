@@ -25,6 +25,12 @@ import java.util.regex.Pattern;
 public final class PromptTemplateUtils {
     private static final Pattern MULTI_BLANK_LINES = Pattern.compile("(\\n){3,}");
 
+    /**
+     * 清理提示文本中的多余换行符
+     *
+     * @param prompt 提示文本
+     * @return 清理后的提示文本
+     */
     public static String cleanupPrompt(String prompt) {
         if (prompt == null) {
             return "";

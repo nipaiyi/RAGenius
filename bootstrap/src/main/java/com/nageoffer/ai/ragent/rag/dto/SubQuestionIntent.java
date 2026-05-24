@@ -26,6 +26,7 @@ import com.nageoffer.ai.ragent.rag.core.intent.NodeScore;
  *
  * @param subQuestion 子问题文本
  * @param nodeScores  子问题的意图候选
+ *nodeScores 是一个混合列表，同时包含 KB（知识库） 和 MCP（工具调用） 两种类型的意图候选节点。
  */
 public record SubQuestionIntent(String subQuestion, List<NodeScore> nodeScores) {
 }

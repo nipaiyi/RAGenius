@@ -68,15 +68,29 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
     @Qualifier("memorySummaryThreadPoolExecutor")
     private final Executor memorySummaryExecutor;
 
+    /**
+     * 压缩对话记忆
+     *
+     * @param conversationId 对话ID
+     * @param userId 用户ID
+     * @param message 消息
+     */
     @Override
     public void compressIfNeeded(String conversationId, String userId, ChatMessage message) {
         if (!memoryProperties.getSummaryEnabled()) {
-            return;
+            return; // 摘要功能未启用
         }
         if (message.getRole() != ChatMessage.Role.ASSISTANT) {
-            return;
+            return;  // 只在助手回复后触发 因为要确保对话的完整性 所以仅仅是用户问题发过来时，不会触发压缩
         }
-        CompletableFuture.runAsync(() -> doCompressIfNeeded(conversationId, userId), memorySummaryExecutor)
+        // 异步执行摘要任务  不阻塞主流程，使用专用线程池 memorySummaryExecutor
+        CompletableFuture.runAsync(() -> {
+                    try {
+                        doCompressIfNeeded(conversationId, userId);
+                    } catch (InterruptedException e) {
+                        throw new RuntimeException(e);
+                    }
+                }, memorySummaryExecutor)
                 .exceptionally(ex -> {
                     log.error("对话记忆摘要异步任务失败 - conversationId: {}, userId: {}",
                             conversationId, userId, ex);
@@ -90,6 +104,12 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
         return toChatMessage(summary);
     }
 
+    /**
+     * 装饰摘要
+     *
+     * @param summary
+     * @return
+     */
     @Override
     public ChatMessage decorateIfNeeded(ChatMessage summary) {
         if (summary == null || StrUtil.isBlank(summary.getContent())) {
@@ -103,26 +123,41 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
         return ChatMessage.system(SUMMARY_PREFIX + content);
     }
 
-    private void doCompressIfNeeded(String conversationId, String userId) {
+    /**
+     * 摘要压缩的核心逻辑
+     * @param conversationId 对话ID
+     * @param userId 用户ID
+     */
+    private void doCompressIfNeeded(String conversationId, String userId) throws InterruptedException {
         long startTime = System.currentTimeMillis();
-        int triggerTurns = memoryProperties.getSummaryStartTurns();
-        int maxTurns = memoryProperties.getHistoryKeepTurns();
+        int triggerTurns = memoryProperties.getSummaryStartTurns(); // 触发摘要的轮数
+        int maxTurns = memoryProperties.getHistoryKeepTurns(); // 保留原文的最近轮数（user+assistant 视为一轮）
         if (maxTurns <= 0 || triggerTurns <= 0) {
             return;
         }
 
+        //获取分布式锁 lockKey = "ragent:memory:summary:lock:user_001:123456"
         String lockKey = SUMMARY_LOCK_PREFIX + buildLockKey(conversationId, userId);
         RLock lock = redissonClient.getLock(lockKey);
-        if (!tryLock(lock)) {
-            return;
+        //这是自己改的一个重试机制 因为锁获取失败时，会直接返回
+        int retryCount = 0;
+        while (retryCount < 3 && !tryLock(lock)) {
+            Thread.sleep(1000 * (retryCount + 1)); // 指数退避
+            retryCount++;
         }
+        //这是原来的逻辑 如果锁获取失败，则直接返回 显然是不对的 所以加入了重试机制  不过这样就需要抛出异常 但是我没有再细改 所以直接抛出的RuntimeException
+//        if (!tryLock(lock)) {
+//            return; // 其他线程正在生成摘要，跳过 ← 这里直接放弃，没有重试
+//        }
         try {
-            long total = conversationGroupService.countUserMessages(conversationId, userId);
+            long total = conversationGroupService.countUserMessages(conversationId, userId); // 总消息数
             if (total < triggerTurns) {
                 return;
             }
 
+            // 获取最新的摘要记录 这得到的是摘要信息
             ConversationSummaryDO latestSummary = conversationGroupService.findLatestSummary(conversationId, userId);
+            // 获取最近 N 轮用户消息 这些信息是要保留的信息
             List<ConversationMessageDO> latestUserTurns = conversationGroupService.listLatestUserOnlyMessages(
                     conversationId,
                     userId,
@@ -131,16 +166,18 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
             if (latestUserTurns.isEmpty()) {
                 return;
             }
+            // 确定截止 ID（最早的那轮） 确定摘要的结束边界，即摘要到哪条消息为止 因为是倒叙 所以包括它在内的更早的消息都需要进行摘要
             String cutoffId = resolveCutoffId(latestUserTurns);
             if (StrUtil.isBlank(cutoffId)) {
                 return;
             }
-
+            // 确定起始 ID（上次摘要结束的位置） 上次摘要覆盖到的最后一条消息的ID 意思就是说 上次摘要结束的位置
             String afterId = resolveSummaryStartId(conversationId, userId, latestSummary);
             if (afterId != null && Long.parseLong(afterId) >= Long.parseLong(cutoffId)) {
-                return;
+                return; //不需要做摘要
             }
 
+            // 查询需要摘要的消息范围
             List<ConversationMessageDO> toSummarize = conversationGroupService.listMessagesBetweenIds(
                     conversationId,
                     userId,
@@ -151,17 +188,19 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
                 return;
             }
 
+            // 确定摘要的结束边界
             String lastMessageId = resolveLastMessageId(toSummarize);
             if (StrUtil.isBlank(lastMessageId)) {
                 return;
             }
-
+            // 更新前的摘要内容
             String existingSummary = latestSummary == null ? "" : latestSummary.getContent();
+            //新的摘要
             String summary = summarizeMessages(toSummarize, existingSummary);
             if (StrUtil.isBlank(summary)) {
                 return;
             }
-
+            //保存摘要 SQL插入
             createSummary(conversationId, userId, summary, lastMessageId);
             log.info("摘要成功 - conversationId：{}，userId：{}，消息数：{}，耗时：{}ms",
                     conversationId, userId, toSummarize.size(),
@@ -184,27 +223,35 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
         }
     }
 
+    //调用 LLM 生成摘要
     private String summarizeMessages(List<ConversationMessageDO> messages, String existingSummary) {
+        //其实就是将列表中的消息转换成ChatMessage
         List<ChatMessage> histories = toHistoryMessages(messages);
+
         if (CollUtil.isEmpty(histories)) {
-            return existingSummary;
+            return existingSummary; //不需要进行摘要时 返回原本的摘要即好
         }
 
-        int summaryMaxChars = memoryProperties.getSummaryMaxChars();
+        int summaryMaxChars = memoryProperties.getSummaryMaxChars(); //摘要的最大字节数
         List<ChatMessage> summaryMessages = new ArrayList<>();
+        // 获得系统提示词
         String summaryPrompt = promptTemplateLoader.render(
                 CONVERSATION_SUMMARY_PROMPT_PATH,
                 Map.of("summary_max_chars", String.valueOf(summaryMaxChars))
         );
+        //添加系统提示
         summaryMessages.add(ChatMessage.system(summaryPrompt));
 
+        // 附加历史摘要（用于合并去重
         if (StrUtil.isNotBlank(existingSummary)) {
             summaryMessages.add(ChatMessage.assistant(
                     "历史摘要（仅用于合并去重，不得作为事实新增来源；若与本轮对话冲突，以本轮对话为准）：\n"
                             + existingSummary.trim()
             ));
         }
+        // 添加待摘要的对话
         summaryMessages.addAll(histories);
+        // 最终指令
         summaryMessages.add(ChatMessage.user(
                 "合并以上对话与历史摘要，去重后输出更新摘要。要求：严格≤" + summaryMaxChars + "字符；仅一行。"
         ));
@@ -226,6 +273,7 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
         }
     }
 
+    //转换成 ChatMessage
     private List<ChatMessage> toHistoryMessages(List<ConversationMessageDO> messages) {
         if (CollUtil.isEmpty(messages)) {
             return List.of();
@@ -279,6 +327,9 @@ public class JdbcConversationMemorySummaryService implements ConversationMemoryS
         return oldest == null ? null : oldest.getId();
     }
 
+    /**
+     * 获取列表中最新的一条用户消息的 ID
+     */
     private String resolveLastMessageId(List<ConversationMessageDO> toSummarize) {
         for (int i = toSummarize.size() - 1; i >= 0; i--) {
             ConversationMessageDO item = toSummarize.get(i);

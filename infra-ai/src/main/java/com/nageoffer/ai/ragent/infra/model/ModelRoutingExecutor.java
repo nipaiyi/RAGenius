@@ -38,6 +38,17 @@ public class ModelRoutingExecutor {
 
     private final ModelHealthStore healthStore;
 
+    /**
+     * 执行模型调用，并使用故障转移（Fallback）和健康检查机制处理失败情况
+     *
+     * @param capability 模型能力类型
+     * @param targets    模型目标列表
+     * @param clientResolver 模型目标转换为客户端对象的函数
+     * @param caller 模型调用者对象
+     * @param <C> 客户端对象类型  String
+     * @param <T> 模型调用结果类型
+     * @return 模型调用结果
+     */
     public <C, T> T executeWithFallback(
             ModelCapability capability,
             List<ModelTarget> targets,
@@ -50,7 +61,8 @@ public class ModelRoutingExecutor {
 
         Throwable last = null;
         for (ModelTarget target : targets) {
-            C client = clientResolver.apply(target);
+            // ★★★ 关键时刻：调用参数3的函数 ★★★
+            C client = clientResolver.apply(target); //获得提供商的 client 其实就是名称？不是的 是获得客户端的信息
             if (client == null) {
                 log.warn("{} provider client missing: provider={}, modelId={}", label, target.candidate().getProvider(), target.id());
                 continue;
@@ -60,9 +72,12 @@ public class ModelRoutingExecutor {
             }
 
             try {
+                // ★★★ 调用参数4的函数 ★★★
                 T response = caller.call(client, target);
+                // ↑ 这里才真正执行第二个 lambda
+                // ↑ 相当于执行：client.chat(request, target)
                 healthStore.markSuccess(target.id());
-                return response;
+                return response; //这就是最后得到的信息
             } catch (Exception e) {
                 last = e;
                 healthStore.markFailure(target.id());

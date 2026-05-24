@@ -54,6 +54,12 @@ public class DelegatingTransactionListener implements RocketMQLocalTransactionLi
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    /**
+     * 注册本地事务逻辑
+     *
+     * @param txId           事务 ID
+     * @param localTransaction 本地事务逻辑
+     */
     public void registerLocalTransaction(String txId, Consumer<Object> localTransaction) {
         localTransactionMap.put(txId, localTransaction);
     }
@@ -62,19 +68,34 @@ public class DelegatingTransactionListener implements RocketMQLocalTransactionLi
         checkerMap.put(topic, checker);
     }
 
+    /**
+     * 执行本地事务逻辑
+     *
+     * @param message 待处理的消息
+     * @param arg     本地事务逻辑的参数
+     * @return 本地事务执行结果
+     * 会从消息头里拿 txId  用 txId 去 localTransactionMap 里取出你前面注册的 localTransaction 用 Spring 事务包起来执行 localTransaction.accept(arg)
+     * 不过arg 本身就是null rocketMQTemplate.sendMessageInTransaction(topic, message, null)（这里面最后一个null参数）
+     * 之后就执行本地事务 messageQueueProducer.sendInTransaction
+     */
     @Override
     public RocketMQLocalTransactionState executeLocalTransaction(Message message, Object arg) {
         String txId = (String) message.getHeaders().get(HEADER_TX_ID);
+        // 根据 txId 找到之前注册的本地事务回调，并移除（一次性使用）
         Consumer<Object> localTransaction = txId != null ? localTransactionMap.remove(txId) : null;
         if (localTransaction == null) {
             log.error("[事务消息] 未找到本地事务逻辑, txId={}", txId);
             return RocketMQLocalTransactionState.ROLLBACK;
         }
         try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> localTransaction.accept(arg));
+            // ③ 在 Spring 事务中执行本地事务（更新数据库）
+            log.info("[事务消息] 执行本地事务, txId={}", txId);
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> localTransaction.accept(arg)); // Spring 事务包起来 就是本地事务
+            // ④ 如果成功，提交消息（消费者可见）
             return RocketMQLocalTransactionState.COMMIT;
         } catch (Exception e) {
             log.error("[事务消息] 本地事务执行失败, txId={}", txId, e);
+            // ⑤ 如果失败，回滚消息（丢弃）
             return RocketMQLocalTransactionState.ROLLBACK;
         }
     }

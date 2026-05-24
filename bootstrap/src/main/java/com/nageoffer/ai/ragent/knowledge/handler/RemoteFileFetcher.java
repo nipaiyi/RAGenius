@@ -59,12 +59,15 @@ public class RemoteFileFetcher {
     public StoredFileDTO fetchAndStore(String bucketName, String url) {
         long maxBytes = maxFileSize.toBytes();
         url = url.trim();
+        //拉取文件头信息
         HttpClientHelper.HttpHeadResponse headResponse = tryHead(url);
         Long headContentLength = headResponse == null ? null : headResponse.contentLength();
         checkSizeLimit(maxBytes, headContentLength);
 
         try (HttpClientHelper.HttpFetchStream response = httpClientHelper.openStream(url, Map.of(), maxBytes)) {
+            //优先要response.fileName() 因为这是从body中解析出来的 而headResponse是从头中 头中可能没那么准确
             String fileName = firstHasText(response.fileName(), headResponse == null ? null : headResponse.fileName(), "remote-file");
+            //一样的处理
             String contentType = firstHasText(response.contentType(), headResponse == null ? null : headResponse.contentType(), null);
             // 部分源站的 Content-Length/HEAD 响应并不可靠，固定长度上传会在字节数不一致时失败
             // 远程导入统一先落临时文件，以实际读取到的字节数作为上传大小
@@ -122,6 +125,10 @@ public class RemoteFileFetcher {
         }
     }
 
+    /**
+     * 尝试 HEAD 获取远程文件信息
+     * 将url对应的文件同信息拉取过来
+     */
     private HttpClientHelper.HttpHeadResponse tryHead(String url) {
         try {
             return httpClientHelper.head(url, Map.of());
@@ -131,12 +138,26 @@ public class RemoteFileFetcher {
         }
     }
 
+    /**
+     * 检查文件大小
+     * @param maxBytes 最大字节数
+     * @param contentLength 文件大小
+     */
     private void checkSizeLimit(long maxBytes, Long contentLength) {
         if (maxBytes > 0 && contentLength != null && contentLength > maxBytes) {
             throw new ClientException("远程文件大小超过限制: " + maxBytes + " bytes");
         }
     }
 
+    /**
+     * 通过临时文件上传
+     * @param bucketName 存储桶名称
+     * @param remoteStream 远程文件流
+     * @param fileName 文件名
+     * @param contentType 文件类型
+     * @param maxBytes 最大字节数
+     * @return 存储文件信息
+     */
     private StoredFileDTO uploadViaTemp(String bucketName, InputStream remoteStream, String fileName,
                                         String contentType, long maxBytes) {
         Path tempFile = null;
@@ -162,6 +183,13 @@ public class RemoteFileFetcher {
         }
     }
 
+    /**
+     * 通过临时文件拷贝
+     * @param inputStream 输入流
+     * @param tempFile 临时文件
+     * @param maxBytes 最大字节数
+     * @return 拷贝的字节数
+     */
     private long copyWithLimit(InputStream inputStream, Path tempFile, long maxBytes) throws IOException {
         long total = 0;
         try (var outputStream = Files.newOutputStream(tempFile)) {
@@ -225,6 +253,11 @@ public class RemoteFileFetcher {
         }
     }
 
+    /**
+     * 获取第一个非空的文件名 优先使用等级按照传入的顺序
+     * @param values
+     * @return
+     */
     private String firstHasText(String... values) {
         for (String v : values) {
             if (StringUtils.hasText(v)) return v;

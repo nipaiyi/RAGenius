@@ -45,11 +45,17 @@ public class RAGChatController {
             key = "T(com.nageoffer.ai.ragent.framework.context.UserContext).getUserId()",
             message = "当前会话处理中，请稍后再发起新的对话"
     )
+    /**
+     * 创建 SSE 响应对象，并开始流式对话
+     * @param question 用户问题
+     * @param conversationId 会话 ID
+     * @param deepThinking 是否开启深度思考
+     */
     @GetMapping(value = "/rag/v3/chat", produces = "text/event-stream;charset=UTF-8")
     public SseEmitter chat(@RequestParam String question,
                            @RequestParam(required = false) String conversationId,
                            @RequestParam(required = false, defaultValue = "false") Boolean deepThinking) {
-        SseEmitter emitter = new SseEmitter(0L);
+        SseEmitter emitter = new SseEmitter(0L); //永不超时
         ragChatService.streamChat(question, conversationId, deepThinking, emitter);
         return emitter;
     }

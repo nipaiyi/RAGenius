@@ -38,18 +38,38 @@ final class StreamAsyncExecutor {
     private StreamAsyncExecutor() {
     }
 
+    /**
+     * 提交任务
+     *
+     * @param executor 线程池
+     * @param call     请求
+     * @param callback 回调
+     * @param streamTask 实际执行逻辑
+     * @return 句柄
+     */
     static StreamCancellationHandle submit(Executor executor,
                                            Call call,
                                            StreamCallback callback,
                                            Consumer<AtomicBoolean> streamTask) {
+        // 任务取消标记
         AtomicBoolean cancelled = new AtomicBoolean(false);
         try {
+            // ② 异步执行流式任务
             CompletableFuture.runAsync(() -> streamTask.accept(cancelled), executor);
+            //改写为匿名内部类好看一点
+//            CompletableFuture.runAsync(new Runnable() {
+//                @Override
+//                public void run() {
+//                    streamTask.accept(cancelled);
+//                }
+//            }, executor);
         } catch (RejectedExecutionException ex) {
+            // ③ 线程池拒绝处理（繁忙）
             call.cancel();
             callback.onError(new ModelClientException(STREAM_BUSY_MESSAGE, ModelClientErrorType.SERVER_ERROR, null, ex));
-            return StreamCancellationHandles.noop();
+            return StreamCancellationHandles.noop(); // 返回空操作句柄
         }
+        // ④ 返回 取消句柄（封装 call 和 cancelled 标志） 任务还在异步线程中跑但是主线程要返回句柄
         return StreamCancellationHandles.fromOkHttp(call, cancelled);
     }
 }

@@ -53,6 +53,7 @@ public class IntentParallelRetriever extends AbstractParallelRetriever<IntentPar
                                                          List<NodeScore> targets,
                                                          int fallbackTopK,
                                                          int topKMultiplier) {
+        //将原本的意图节点进行转换 为其添加了一个 真实的topK
         List<IntentTask> intentTasks = targets.stream()
                 .map(nodeScore -> new IntentTask(
                         nodeScore,
@@ -70,6 +71,7 @@ public class IntentParallelRetriever extends AbstractParallelRetriever<IntentPar
             return retrieverService.retrieve(
                     RetrieveRequest.builder()
                             .collectionName(node.getCollectionName())
+                            .embeddingModel(node.getEmbeddingModel())
                             .query(question)
                             .topK(task.intentTopK())
                             .build()

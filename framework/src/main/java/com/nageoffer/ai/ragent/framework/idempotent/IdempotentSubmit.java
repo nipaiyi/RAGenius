@@ -26,7 +26,7 @@ import java.lang.annotation.Target;
  * 幂等注解，防止用户重复提交表单信息
  */
 @Target(ElementType.METHOD)
-@Retention(RetentionPolicy.RUNTIME)
+@Retention(RetentionPolicy.RUNTIME) // 注解保留在运行时
 public @interface IdempotentSubmit {
 
     /**

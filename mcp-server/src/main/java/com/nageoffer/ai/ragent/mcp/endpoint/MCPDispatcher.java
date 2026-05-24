@@ -119,7 +119,13 @@ public class MCPDispatcher {
             List<Map<String, Object>> content = new ArrayList<>();
             Map<String, Object> textContent = new LinkedHashMap<>();
             textContent.put("type", "text");
-            textContent.put("text", toolResponse.getTextResult() != null ? toolResponse.getTextResult() : "");
+            String responseText = toolResponse.getTextResult();
+            if (responseText == null || responseText.isBlank()) {
+                responseText = toolResponse.isSuccess()
+                        ? ""
+                        : buildErrorText(toolResponse);
+            }
+            textContent.put("text", responseText);
             content.add(textContent);
 
             Map<String, Object> result = new LinkedHashMap<>();
@@ -142,6 +148,18 @@ public class MCPDispatcher {
 
             return JsonRpcResponse.success(id, result);
         }
+    }
+
+    private String buildErrorText(MCPToolResponse toolResponse) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("工具调用失败");
+        if (toolResponse.getErrorCode() != null && !toolResponse.getErrorCode().isBlank()) {
+            sb.append(" [").append(toolResponse.getErrorCode()).append("]");
+        }
+        if (toolResponse.getErrorMessage() != null && !toolResponse.getErrorMessage().isBlank()) {
+            sb.append(": ").append(toolResponse.getErrorMessage());
+        }
+        return sb.toString();
     }
 
     private MCPToolSchema toSchema(MCPToolDefinition def) {

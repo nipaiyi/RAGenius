@@ -52,16 +52,19 @@ public final class StreamCancellationHandles {
             this.cancelled = cancelled;
         }
 
+        /**
+         * 取消流式任务
+         */
         @Override
         public void cancel() {
-            if (!once.compareAndSet(false, true)) {
+            if (!once.compareAndSet(false, true)) { // 确保只取消一次
                 return;
             }
             if (cancelled != null) {
-                cancelled.set(true);
+                cancelled.set(true); // 设置取消标志
             }
             if (call != null) {
-                call.cancel();
+                call.cancel();  // 取消 OkHttp Call（关闭连接）
             }
         }
     }

@@ -42,6 +42,7 @@ import java.util.Date;
 
 /**
  * 注解式 RAG Trace 采集切面
+ * 做链路追踪的 具体看控制台功能的全面剖析
  */
 @Slf4j
 @Aspect
@@ -132,6 +133,7 @@ public class RagTraceAspect {
         Date startTime = new Date();
         long startMillis = System.currentTimeMillis();
 
+        //此时就会记录一个节点的开始执行了，后续在控制台就会看到这个节点的执行情况
         traceRecordService.startNode(RagTraceNodeDO.builder()
                 .traceId(traceId)
                 .nodeId(nodeId)

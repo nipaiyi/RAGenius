@@ -28,9 +28,9 @@ import java.util.Deque;
  */
 public final class RagTraceContext {
 
-    private static final TransmittableThreadLocal<String> TRACE_ID = new TransmittableThreadLocal<>();
-    private static final TransmittableThreadLocal<String> TASK_ID = new TransmittableThreadLocal<>();
-    private static final TransmittableThreadLocal<Deque<String>> NODE_STACK = new TransmittableThreadLocal<>();
+    private static final TransmittableThreadLocal<String> TRACE_ID = new TransmittableThreadLocal<>();  //全局唯一的 Trace ID，贯穿整个 RAG 执行过程
+    private static final TransmittableThreadLocal<String> TASK_ID = new TransmittableThreadLocal<>();  // 每次进入聊天调用都会新生成一个 taskId（Snowflake），用于这次流式回答的追踪和中断
+    private static final TransmittableThreadLocal<Deque<String>> NODE_STACK = new TransmittableThreadLocal<>(); //节点栈来追踪 RAG 执行路径
 
     private RagTraceContext() {
     }
@@ -56,11 +56,13 @@ public final class RagTraceContext {
         return stack == null ? 0 : stack.size();
     }
 
+    // 获取当前节点
     public static String currentNodeId() {
         Deque<String> stack = NODE_STACK.get();
         return stack == null ? null : stack.peek();
     }
 
+    // 节点入栈，记录当前执行路径
     public static void pushNode(String nodeId) {
         Deque<String> stack = NODE_STACK.get();
         if (stack == null) {
@@ -70,6 +72,7 @@ public final class RagTraceContext {
         stack.push(nodeId);
     }
 
+    // 退出节点时弹栈
     public static void popNode() {
         Deque<String> stack = NODE_STACK.get();
         if (stack == null || stack.isEmpty()) {

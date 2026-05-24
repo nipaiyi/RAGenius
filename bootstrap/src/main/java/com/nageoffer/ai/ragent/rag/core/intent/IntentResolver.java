@@ -40,6 +40,10 @@ import static com.nageoffer.ai.ragent.rag.constant.RAGConstant.INTENT_MIN_SCORE;
 import static com.nageoffer.ai.ragent.rag.constant.RAGConstant.MAX_INTENT_COUNT;
 import static com.nageoffer.ai.ragent.rag.enums.IntentKind.SYSTEM;
 
+/**
+ * 意图解析器
+ * 把问题匹配到意图树节点，判断该走知识库检索还是 MCP 工具调用
+ */
 @Service
 @RequiredArgsConstructor
 public class IntentResolver {
@@ -54,15 +58,18 @@ public class IntentResolver {
         List<String> subQuestions = CollUtil.isNotEmpty(rewriteResult.subQuestions())
                 ? rewriteResult.subQuestions()
                 : List.of(rewriteResult.rewrittenQuestion());
+        //并行处理每个子问题的意图分类
         List<CompletableFuture<SubQuestionIntent>> tasks = subQuestions.stream()
                 .map(q -> CompletableFuture.supplyAsync(
                         () -> new SubQuestionIntent(q, classifyIntents(q)),
                         intentClassifyExecutor
                 ))
                 .toList();
+        //等待所有任务完成
         List<SubQuestionIntent> subIntents = tasks.stream()
                 .map(CompletableFuture::join)
                 .toList();
+        //限制总意图数量
         return capTotalIntents(subIntents);
     }
 
@@ -83,7 +90,9 @@ public class IntentResolver {
     }
 
     private List<NodeScore> classifyIntents(String question) {
+        // 调用意图分类器
         List<NodeScore> scores = intentClassifier.classifyTargets(question);
+        // 过滤低分意图 + 限制数量
         return scores.stream()
                 .filter(ns -> ns.getScore() >= INTENT_MIN_SCORE)
                 .limit(MAX_INTENT_COUNT)
@@ -118,6 +127,7 @@ public class IntentResolver {
      * 3. 剩余配额按分数从高到低分配给其他意图
      */
     private List<SubQuestionIntent> capTotalIntents(List<SubQuestionIntent> subIntents) {
+        //所有的子问题的意图候选都加载一起
         int totalIntents = subIntents.stream()
                 .mapToInt(si -> si.nodeScores().size())
                 .sum();
@@ -133,7 +143,7 @@ public class IntentResolver {
         // 步骤2：每个子问题保留最高分意图
         List<IntentCandidate> guaranteedIntents = selectTopIntentPerSubQuestion(allCandidates, subIntents.size());
 
-        // 步骤3：计算剩余配额
+        // 步骤3：计算剩余配额 所有最大的意图数量和子问题数量是强绑定的
         int remaining = MAX_INTENT_COUNT - guaranteedIntents.size();
 
         // 步骤4：从剩余候选中按分数选择
@@ -224,10 +234,12 @@ public class IntentResolver {
                     .add(candidate.nodeScore());
         }
 
-        // 重建结果
+        // 重建结果 按原始子问题顺序遍历
         List<SubQuestionIntent> result = new ArrayList<>();
         for (int i = 0; i < originalSubIntents.size(); i++) {
+            // 获取第i个原始子问题意图对象
             SubQuestionIntent original = originalSubIntents.get(i);
+            // 从分组结果中获取该子问题对应的节点评分列表，如果没有则返回空列表
             List<NodeScore> retained = groupedByIndex.getOrDefault(i, List.of());
             result.add(new SubQuestionIntent(original.subQuestion(), retained));
         }

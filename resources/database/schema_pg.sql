@@ -537,7 +537,8 @@ COMMENT ON COLUMN t_knowledge_document_chunk_log.chunk_strategy IS '分块策略
 COMMENT ON COLUMN t_knowledge_document_chunk_log.pipeline_id IS 'Pipeline ID';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.extract_duration IS '提取耗时（毫秒）';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.chunk_duration IS '分块耗时（毫秒）';
-COMMENT ON COLUMN t_knowledge_document_chunk_log.embedding_duration IS '向量化耗时（毫秒）';
+COMMENT ON COLUMN t_knowledge_document_chunk_log.embed_duration IS '向量化耗时（毫秒）';    --修改  原版embedding_duration
+COMMENT ON COLUMN t_knowledge_document_chunk_log.persist_duration IS '持久化耗时（毫秒）';  --修改  原版没有这句代码
 COMMENT ON COLUMN t_knowledge_document_chunk_log.total_duration IS '总耗时（毫秒）';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.chunk_count IS '分块数量';
 COMMENT ON COLUMN t_knowledge_document_chunk_log.error_message IS '错误信息';
@@ -594,7 +595,7 @@ COMMENT ON COLUMN t_intent_node.examples IS '示例问题';
 COMMENT ON COLUMN t_intent_node.collection_name IS '关联的Collection名称';
 COMMENT ON COLUMN t_intent_node.top_k IS '知识库检索TopK';
 COMMENT ON COLUMN t_intent_node.mcp_tool_id IS 'MCP工具ID';
-COMMENT ON COLUMN t_intent_node.kind IS '类型 0：RAG知识库类 1：SYSTEM系统交互类';
+COMMENT ON COLUMN t_intent_node.kind IS '类型 0：RAG知识库类 1：SYSTEM系统交互类 2：MCP工具调用类';
 COMMENT ON COLUMN t_intent_node.prompt_snippet IS '提示词片段';
 COMMENT ON COLUMN t_intent_node.prompt_template IS '提示词模板';
 COMMENT ON COLUMN t_intent_node.param_prompt_template IS '参数提取提示词模板（MCP模式专属）';

@@ -40,9 +40,9 @@ const formSchema = z.object({
   embeddingModel: z.string().min(1, "请选择Embedding模型"),
   collectionName: z
     .string()
-    .min(1, "请输入Collection名称")
-    .max(50, "名称不能超过50个字符")
-    .regex(/^[a-z0-9]+$/, "只能包含小写英文字母和数字"),
+    .min(3, "Collection名称至少3个字符")
+    .max(63, "名称不能超过63个字符")
+    .regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/, "只能包含小写字母、数字和连字符（-），且必须以字母或数字开头和结尾"),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -220,7 +220,7 @@ export function CreateKnowledgeBaseDialog({
                     <Input placeholder="例如：productdocs" {...field} />
                   </FormControl>
                   <FormDescription>
-                    只能包含小写英文字母和数字
+                    只能包含小写英文字母、数字和连字符（-），不能使用下划线
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

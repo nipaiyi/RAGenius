@@ -49,7 +49,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
-
+//一个平台清楚 所有平台都清晰了 详细的过程都在bailian那里
 @Slf4j
 @Service
 @RequiredArgsConstructor

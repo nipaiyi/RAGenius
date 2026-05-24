@@ -63,7 +63,7 @@ public class RoutingLLMService implements LLMService {
     private final ModelSelector selector;
     private final ModelHealthStore healthStore;
     private final ModelRoutingExecutor executor;
-    private final Map<String, ChatClient> clientsByProvider;
+    private final Map<String, ChatClient> clientsByProvider;  //会自动将所有实现了ChatClient接口的类自动注册为ChatClient
 
     public RoutingLLMService(
             ModelSelector selector,
@@ -77,17 +77,29 @@ public class RoutingLLMService implements LLMService {
                 .collect(Collectors.toMap(ChatClient::provider, Function.identity()));
     }
 
+    /**
+     * LLM 聊天接口
+     * 把“调用哪个大模型”从业务里抽离出来，变成统一的“智能路由 + 自动故障转移”层。
+     * @param request 聊天请求
+     * @return 聊天结果
+     */
     @Override
     @RagTraceNode(name = "llm-chat-routing", type = "LLM_ROUTING")
     public String chat(ChatRequest request) {
         return executor.executeWithFallback(
-                ModelCapability.CHAT,
-                selector.selectChatCandidates(request.getThinking()),
-                target -> clientsByProvider.get(target.candidate().getProvider()),
-                (client, target) -> client.chat(request, target)
+                ModelCapability.CHAT,  //本次能力类型（聊天）
+                selector.selectChatCandidates(request.getThinking()),// 1. 选出候选列表 [百炼, 硅基...] 根据请求特征（如 thinking）给出候选模型列表（有优先顺序）
+                target -> clientsByProvider.get(target.candidate().getProvider()),// 2 把候选 target 映射到实际 provider client（如百炼/硅基）。 这不是立即执行的代码 这是一个函数对象
+                (client, target) -> client.chat(request, target)// 3. 真正执行调用动作。 都是函数
         );
     }
 
+    /**
+     * streamChat 是单独实现的 原因是流式调用不能只看“方法有没有返回”，还要等首包
+     * @param request  ChatRequest 完整配置的请求
+     * @param callback 流式回调接口
+     * @return StreamCancellationHandle 可用于取消流式请求的句柄
+     */
     @Override
     @RagTraceNode(name = "llm-stream-routing", type = "LLM_ROUTING")
     public StreamCancellationHandle streamChat(ChatRequest request, StreamCallback callback) {
@@ -104,8 +116,10 @@ public class RoutingLLMService implements LLMService {
             if (client == null) {
                 continue;
             }
-
+            //负责判断“这个模型到底有没有正常开始吐字”。  首包探测器
             FirstPacketAwaiter awaiter = new FirstPacketAwaiter();
+            //包住真实callback的回调 先缓存事件等首包结果 再决定要不要发给真正的回调 这样就不会因为失败模型的事件污染真正的回调了
+            //负责“替真实 callback 先接住模型事件”。  1. 首包探测器和真正回调之间的桥梁  2. 首包探测器的事件先由这个 wrapper 接收，等首包成功后再 commit 给真正的 callback
             ProbeBufferingCallback wrapper = new ProbeBufferingCallback(callback, awaiter);
 
             StreamCancellationHandle handle;
@@ -146,6 +160,7 @@ public class RoutingLLMService implements LLMService {
         throw notifyAllFailed(callback, lastError);
     }
 
+    // 解析模型目标对应的客户端，如果缺失则记录日志并返回 null
     private ChatClient resolveClient(ModelTarget target, String label) {
         ChatClient client = clientsByProvider.get(target.candidate().getProvider());
         if (client == null) {

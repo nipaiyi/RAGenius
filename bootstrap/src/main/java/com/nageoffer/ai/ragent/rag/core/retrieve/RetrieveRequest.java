@@ -55,6 +55,11 @@ public class RetrieveRequest {
     private String collectionName;
 
     /**
+     * å½“å‰ collection å¯¹åº”çš„ embedding æ¨¡åž‹ IDã€‚
+     */
+    private String embeddingModel;
+
+    /**
      * 元数据等值过滤条件（扩展项）：
      * - key 为 metadata 字段名
      * - value 为匹配值

@@ -47,6 +47,13 @@ public class FixedSizeTextChunker implements ChunkingStrategy {
         return ChunkingMode.FIXED_SIZE;
     }
 
+    /**
+     * 分块处理
+     *
+     * @param text   待分块的文本内容
+     * @param config 分块配置参数
+     * @return 分块后的结果列表
+     */
     @Override
     public List<VectorChunk> chunk(String text, ChunkingOptions config) {
         if (!StringUtils.hasText(text)) {
@@ -84,6 +91,7 @@ public class FixedSizeTextChunker implements ChunkingStrategy {
 
         while (start < len) {
             int targetEnd = Math.min(start + chunkSize, len);
+            // 调整边界 找一个更加自然的断句点
             int end = adjustToBoundary(normalized, start, targetEnd, overlap);
 
             // 强制推进，避免回退过头导致重复/停滞
@@ -178,7 +186,9 @@ public class FixedSizeTextChunker implements ChunkingStrategy {
 
             char c = src.charAt(i);
 
+            //PDF/文档提取时 URL 经常被换行打断  一旦进入 URL 模式，会有特殊的规则：
             if (inUrl) {
+                // 处理 URL 中的空白字符（可能被换行打断）
                 if (Character.isWhitespace(c)) {
                     int j = i;
                     boolean sawNewline = false;
@@ -217,6 +227,7 @@ public class FixedSizeTextChunker implements ChunkingStrategy {
                 char prev = (i > 0) ? src.charAt(i - 1) : 0;
                 char next = (i + 1 < src.length()) ? src.charAt(i + 1) : 0;
 
+                // 如果换行符 \n 的前一个字符和后一个字符都是中日韩文字（CJK）的词汇字符，就跳过这个换行符（删除它）
                 if (isCjkWordChar(prev) && isCjkWordChar(next)) {
                     continue;
                 }
@@ -270,6 +281,9 @@ public class FixedSizeTextChunker implements ChunkingStrategy {
         return false;
     }
 
+    /**
+     * 粗略判断：是否可能像 "http://" 开头
+     */
     private boolean looksLikeUrlStart(String s, int i) {
         if (i < 0 || i >= s.length()) return false;
         return s.startsWith("http://", i) || s.startsWith("https://", i);
@@ -292,6 +306,9 @@ public class FixedSizeTextChunker implements ChunkingStrategy {
         return c == '.' || c == '/' || c == '?' || c == '&' || c == '=' || c == '-' || c == '_' || c == '%';
     }
 
+    /**
+     * 粗略判断：是否可能像中文词开头
+     */
     private boolean isCjkWordChar(char c) {
         if (c == 0) return false;
         if (Character.isWhitespace(c)) return false;

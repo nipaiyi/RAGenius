@@ -53,6 +53,7 @@ public enum SourceType {
         if (value == null) {
             return null;
         }
+        // 去掉前后空格并转小写
         String normalized = value.trim().toLowerCase();
         // 兼容多种文件类型的别名
         if ("file".equals(normalized) || "localfile".equals(normalized) || "local_file".equals(normalized)) {

@@ -35,7 +35,7 @@ public class ModelUrlResolver {
     }
 
     /**
-     * 解析模型URL地址
+     * 解析模型URL地址  根据模型配置，解析出调用 AI 模型时应该使用的完整 URL。
      * 优先级：候选模型URL > 提供商基础URL + 端点路径
      *
      * @param provider   提供商配置，包含基础URL和端点配置
@@ -47,21 +47,26 @@ public class ModelUrlResolver {
     public static String resolveUrl(
             AIModelProperties.ProviderConfig provider,
             AIModelProperties.ModelCandidate candidate,
-            ModelCapability capability) {
+            ModelCapability capability)
+    {
+        //优先使用模型级别的自定义 URL
         if (candidate != null && candidate.getUrl() != null && !candidate.getUrl().isBlank()) {
             return candidate.getUrl();
         }
         if (provider == null || provider.getUrl() == null || provider.getUrl().isBlank()) {
             throw new IllegalStateException("Provider baseUrl is missing");
         }
-
+        // 获取对应能力类型的端点路径
         Map<String, String> endpoints = provider.getEndpoints();
+        // 根据能力类型获取对应的端点路径
         String key = capability.name().toLowerCase();
         String path = endpoints == null ? null : endpoints.get(key);
         if (path == null || path.isBlank()) {
             throw new IllegalStateException("Provider endpoint is missing: " + key);
         }
 
+        //provider.getUrl() = "https://api.siliconflow.cn"
+        //path = "/v1/embeddings"  （例子）
         return joinUrl(provider.getUrl(), path);
     }
 

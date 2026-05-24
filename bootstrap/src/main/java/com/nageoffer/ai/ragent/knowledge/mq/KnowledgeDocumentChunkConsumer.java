@@ -39,16 +39,23 @@ import org.springframework.stereotype.Component;
         topic = "knowledge-document-chunk_topic${unique-name:}",
         consumerGroup = "knowledge-document-chunk_cg${unique-name:}"
 )
+//继承了RocketMQListener 并重写了onMessage方法 使其作为mq消费者
 public class KnowledgeDocumentChunkConsumer implements RocketMQListener<MessageWrapper<KnowledgeDocumentChunkEvent>> {
 
     private final KnowledgeDocumentService documentService;
 
+    /**
+     * 文档分块任务 MQ 消费逻辑
+     *
+     * @param message 文档分块任务消息
+     */
     @Override
     public void onMessage(MessageWrapper<KnowledgeDocumentChunkEvent> message) {
         KnowledgeDocumentChunkEvent event = message.getBody();
 
         log.info("[消费者] 开始消费文档分块任务，docId={}, keys={}", event.getDocId(), message.getKeys());
 
+        //恢复上下文信息 将之前的operator信息恢复
         UserContext.set(LoginUser.builder().username(event.getOperator()).build());
         try {
             documentService.executeChunk(event.getDocId());

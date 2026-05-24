@@ -26,6 +26,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.nageoffer.ai.ragent.infra.util.LLMResponseCleaner;
+import com.nageoffer.ai.ragent.knowledge.dao.entity.KnowledgeBaseDO;
+import com.nageoffer.ai.ragent.knowledge.dao.mapper.KnowledgeBaseMapper;
 import com.nageoffer.ai.ragent.rag.dao.entity.IntentNodeDO;
 import com.nageoffer.ai.ragent.rag.dao.mapper.IntentNodeMapper;
 import com.nageoffer.ai.ragent.framework.convention.ChatMessage;
@@ -51,6 +53,7 @@ import static com.nageoffer.ai.ragent.rag.constant.RAGConstant.INTENT_CLASSIFIER
  * LLM 树形意图分类器（串行实现）
  * <p>
  * 将所有意图节点一次性发送给 LLM 进行识别打分，适用于意图数量较少的场景
+ * 26.5.3
  */
 @Slf4j
 @Service
@@ -72,7 +75,7 @@ public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegi
 
         // 2. 如果Redis也没有，从数据库加载并缓存
         if (CollUtil.isEmpty(roots)) {
-            roots = loadIntentTreeFromDB();
+            roots = loadIntentTreeFromDB(); //从数据库加载意图树
             if (!roots.isEmpty()) {
                 intentTreeCacheManager.saveIntentTreeToCache(roots);
             }
@@ -135,9 +138,9 @@ public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegi
      */
     @Override
     public List<NodeScore> classifyTargets(String question) {
-        // 每次都从Redis读取最新数据
+        // 每次都从Redis读取最新数据（意图树数据） 意图树是在管理端配置维护的
         IntentTreeData data = loadIntentTreeData();
-
+        //构建系统提示词
         String systemPrompt = buildPrompt(data.leafNodes);
         ChatRequest request = ChatRequest.builder()
                 .messages(List.of(
@@ -334,7 +337,7 @@ public class DefaultIntentClassifier implements IntentClassifier, IntentNodeRegi
             }
 
             if (node.getChildren() != null && !node.getChildren().isEmpty()) {
-                fillFullPath(node.getChildren(), node);
+                fillFullPath(node.getChildren(), node); //递归
             }
         }
     }

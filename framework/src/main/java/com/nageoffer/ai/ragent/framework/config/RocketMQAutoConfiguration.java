@@ -30,6 +30,10 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class RocketMQAutoConfiguration {
 
+    /**
+     * 创建一个 DelegatingTransactionListener Bean，用于适配 RocketMQ 的事务消息机制
+     * DelegatingTransactionListener 会根据当前线程上下文中的事务状态，委托给具体的事务监听器执行事务检查和回查逻辑
+     */
     @Bean
     public DelegatingTransactionListener delegatingTransactionListener() {
         return new DelegatingTransactionListener();

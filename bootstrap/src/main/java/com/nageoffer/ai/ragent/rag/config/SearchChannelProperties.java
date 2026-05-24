@@ -85,6 +85,7 @@ public class SearchChannelProperties {
 
         /**
          * TopK 倍数
+         * 意图定向检索时召回更多候选，后续通过 Rerank 筛选
          */
         private int topKMultiplier = 2;
     }

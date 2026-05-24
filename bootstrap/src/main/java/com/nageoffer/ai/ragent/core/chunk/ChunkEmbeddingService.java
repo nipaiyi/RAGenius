@@ -56,19 +56,28 @@ public class ChunkEmbeddingService {
         if (chunks == null || chunks.isEmpty()) {
             return;
         }
+        // 如果所有块都已经有嵌入向量，则直接返回 已经做过
         if (chunks.stream().allMatch(c -> c.getEmbedding() != null && c.getEmbedding().length > 0)) {
             return;
         }
+        // 获得对应的模型目标
         ModelTarget target = resolveTarget(embeddingModel);
         List<List<Float>> vectors = embedBatch(chunks, target);
         applyEmbeddings(chunks, vectors);
     }
 
+    /**
+     * 解析嵌入模型目标
+     *
+     * @param modelId 模型 ID，null 时使用系统默认模型
+     * @return 模型目标
+     */
     private ModelTarget resolveTarget(String modelId) {
         List<ModelTarget> targets = modelSelector.selectEmbeddingCandidates();
         if (targets == null || targets.isEmpty()) {
             throw new ClientException("No embedding model available");
         }
+        // 没有指定模型 ID 时，使用系统默认模型
         if (!StringUtils.hasText(modelId)) {
             return targets.get(0);
         }
@@ -78,6 +87,13 @@ public class ChunkEmbeddingService {
                 .orElseThrow(() -> new ClientException("Embedding model not matched: " + modelId));
     }
 
+    /**
+     * 为分块列表批量计算嵌入向量
+     *
+     * @param chunks 已切分的文本块
+     * @param target 模型目标
+     * @return 嵌入向量列表
+     */
     private List<List<Float>> embedBatch(List<VectorChunk> chunks, ModelTarget target) {
         EmbeddingClient client = embeddingClientsByProvider.get(target.candidate().getProvider());
         if (client == null) {

@@ -35,7 +35,7 @@ public @interface RagTraceRoot {
     String name() default "";
 
     /**
-     * 会话 ID 参数名
+     * 会话 ID 参数名 所谓的会话id其实就是一个对话窗口的唯一标识 在这个对话中每次问答都是一个Run  其中一个Run可以有多个Node 但都属于一个会话id
      */
     String conversationIdArg() default "conversationId";
 

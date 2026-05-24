@@ -96,6 +96,9 @@ public class SiliconFlowEmbeddingClient implements EmbeddingClient {
         return results;
     }
 
+    /**
+     * SiliconFlow Embedding API 文档：https://docs.siliconflow.com/api/embeddings
+     */
     private List<List<Float>> doEmbedOnce(List<String> slice, ModelTarget target) {
         AIModelProperties.ProviderConfig provider = requireProvider(target);
         Map<String, Object> req = new HashMap<>();

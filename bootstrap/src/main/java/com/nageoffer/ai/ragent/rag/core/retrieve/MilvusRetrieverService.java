@@ -47,16 +47,29 @@ public class MilvusRetrieverService implements RetrieverService {
     private final MilvusClientV2 milvusClient;
     private final RAGDefaultProperties ragDefaultProperties;
 
+    /**
+     * 根据自然语言 Query 进行检索
+     *
+     * @param retrieveParam 向量检索请求参数
+     * @return RetrievedChunk 列表（包含 chunk 内容、得分、metadata 等）
+     */
     @Override
     public List<RetrievedChunk> retrieve(RetrieveRequest retrieveParam) {
         List<Float> emb = embeddingService.embed(retrieveParam.getQuery());
-        float[] vec = toArray(emb);
+        float[] vec = toArray(emb); //用户问题的向量
 
-        float[] norm = normalize(vec);
+        float[] norm = normalize(vec); //归一化后的向量
 
         return retrieveByVector(norm, retrieveParam);
     }
 
+    /**
+     * 根据向量进行检索
+     *
+     * @param vector 向量
+     * @param retrieveParam 向量检索请求参数
+     * @return RetrievedChunk 列表（按相似度排序）
+     */
     @Override
     public List<RetrievedChunk> retrieveByVector(float[] vector, RetrieveRequest retrieveParam) {
         List<BaseVector> vectors = List.of(new FloatVec(vector));
@@ -99,6 +112,12 @@ public class MilvusRetrieverService implements RetrieverService {
         return arr;
     }
 
+    /**
+     * 归一化
+     *
+     * @param v 向量
+     * @return 归一化后的向量
+     */
     private static float[] normalize(float[] v) {
         double sum = 0.0;
         for (float x : v) sum += x * x;

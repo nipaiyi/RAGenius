@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * 首包等待器 - 用于等待第一个数据包到达的同步工具
  * 支持超时等待，并可区分成功、错误、超时、无内容等不同状态
+ * 负责判断“这个模型到底有没有正常开始吐字”。
  */
 public class FirstPacketAwaiter {
 

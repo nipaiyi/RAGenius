@@ -24,6 +24,13 @@ import lombok.Data;
 
 import java.util.ArrayList;
 import java.util.List;
+/**
+ * 主要是意图路由节点，不是 chunk 内容实体
+ * IntentNode 的作用：告诉系统“应该去哪里检索/调用、用什么策略”
+ * 它通常不存 chunk 数据本体，最多存“去哪找 chunk”的线索（例如 collectionName、kbId、topK）。
+ * 不能直接通过 IntentNode 拿到 chunks（按这个类定义来看）。
+ * 你需要再走一步：用该节点的检索配置去向量库/知识库执行 retrieval，结果才是 chunks。
+ */
 
 @Data
 @Builder
@@ -90,12 +97,17 @@ public class IntentNode {
      * 这类节点属于知识库还是系统交互
      */
     @Builder.Default
-    private IntentKind kind = IntentKind.KB;
+    private IntentKind kind = IntentKind.KB;  //通过这个字段来区分你是KB、MCP、SYSTEM  当然默认是KB
 
     /**
      * Milvus Collection 名称（仅对 kind=KB 有意义）
      */
     private String collectionName;
+
+    /**
+     * KB å‘é‡åŒ–æ¨¡åž‹ IDï¼Œç”¨äºŽä¿è¯ Query å’Œ Chunk ä½¿ç”¨åŒä¸€ embedding ç©ºé—´
+     */
+    private String embeddingModel;
 
     /**
      * MCP 工具 ID（仅对 kind=MCP 有意义）

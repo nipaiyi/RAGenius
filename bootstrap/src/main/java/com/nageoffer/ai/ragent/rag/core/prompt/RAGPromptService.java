@@ -68,6 +68,7 @@ public class RAGPromptService {
                                                      String question,
                                                      List<String> subQuestions) {
         List<ChatMessage> messages = new ArrayList<>();
+        //根据检索结果的场景，选择合适的系统提示模板
         String systemPrompt = buildSystemPrompt(context);
         if (StrUtil.isNotBlank(systemPrompt)) {
             messages.add(ChatMessage.system(systemPrompt));
@@ -133,6 +134,9 @@ public class RAGPromptService {
         }
     }
 
+    /**
+     * 构建 PromptBuildPlan
+     */
     private PromptBuildPlan plan(PromptContext context) {
         if (context.hasMcp() && !context.hasKb()) {
             return planMcpOnly(context);

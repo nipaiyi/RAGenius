@@ -22,6 +22,7 @@ import java.util.Optional;
 
 /**
  * MCP 工具注册表接口
+ * 管理工具的生命周期，提供工具的注册、查找和枚举能力。
  */
 public interface MCPToolRegistry {
 

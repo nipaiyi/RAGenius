@@ -55,15 +55,20 @@ public class MCPClientAutoConfiguration {
         }
     }
 
+    /**
+     * 注册远程工具
+     * @param server MCP Server 配置
+     */
     private void registerRemoteTools(MCPClientProperties.ServerConfig server) {
         String serverName = server.getName();
         String serverUrl = server.getUrl();
         log.info("连接 MCP Server: name={}, url={}", serverName, serverUrl);
 
         try {
+            //创建客户端对象 
             HttpMCPClient mcpClient = new HttpMCPClient(okHttpClient, serverUrl);
 
-            // 初始化连接
+            // 初始化连接  第一次真正发HTTP请求
             boolean initialized = mcpClient.initialize();
             if (!initialized) {
                 log.error("MCP Server [{}] 初始化失败，跳过工具注册", serverName);

@@ -43,14 +43,24 @@ public class ModelSelector {
     private final AIModelProperties properties;
     private final ModelHealthStore healthStore;
 
+    /**
+     * 根据需求选择模型候选列表
+     * - 默认模型：优先使用 first-choice-model
+     * - 模型优先级：
+     *   1. 模型优先级
+     *   2. 模型 ID
+     * - 模型状态：
+     *   1. 熔断状态
+     *   2. 模型是否可用
+     */
     public List<ModelTarget> selectChatCandidates(Boolean deepThinking) {
-        AIModelProperties.ModelGroup group = properties.getChat();
+        AIModelProperties.ModelGroup group = properties.getChat(); //获得所有为chat服务的模型组
         if (group == null) {
             return List.of();
         }
 
-        String firstChoiceModelId = resolveFirstChoiceModel(group, deepThinking);
-        return selectCandidates(group, firstChoiceModelId, deepThinking);
+        String firstChoiceModelId = resolveFirstChoiceModel(group, deepThinking); //获得首选模型的id
+        return selectCandidates(group, firstChoiceModelId, deepThinking); //构建候选列表 虽然上面已经是首选了 但是处于安全考虑  还是加上其它的 最后返回一个列表比较好
     }
 
     public List<ModelTarget> selectEmbeddingCandidates() {
@@ -81,6 +91,9 @@ public class ModelSelector {
         return group.getDefaultModel();
     }
 
+    /**
+     * 根据模型组构建模型候选列表
+     */
     private List<ModelTarget> selectCandidates(AIModelProperties.ModelGroup group) {
         if (group == null) {
             return List.of();
@@ -92,10 +105,10 @@ public class ModelSelector {
         if (group == null || group.getCandidates() == null) {
             return List.of();
         }
-
+        //准备排序后的候选列表
         List<AIModelProperties.ModelCandidate> orderedCandidates =
                 prepareOrderedCandidates(group.getCandidates(), firstChoiceModelId, deepThinking);
-
+        //构建可用的模型目标
         return buildAvailableTargets(orderedCandidates);
     }
 
@@ -107,20 +120,20 @@ public class ModelSelector {
             String firstChoiceModelId,
             Boolean deepThinking) {
         List<AIModelProperties.ModelCandidate> enabled = candidates.stream()
-                .filter(c -> c != null && !Boolean.FALSE.equals(c.getEnabled()))
-                .filter(c -> !Boolean.TRUE.equals(deepThinking) || Boolean.TRUE.equals(c.getSupportsThinking()))
+                .filter(c -> c != null && !Boolean.FALSE.equals(c.getEnabled())) //当条件为 true时保留 只保留启用的模型
+                .filter(c -> !Boolean.TRUE.equals(deepThinking) || Boolean.TRUE.equals(c.getSupportsThinking())) //假如启用了thinking 就只保留支持thinking的模型  如果没启用就全保留
                 .sorted(Comparator
                         .comparing(AIModelProperties.ModelCandidate::getPriority,
-                                Comparator.nullsLast(Integer::compareTo))
+                                Comparator.nullsLast(Integer::compareTo))  //主排序 按 priority 降序（数字越大优先级越高）
                         .thenComparing(AIModelProperties.ModelCandidate::getId,
-                                Comparator.nullsLast(String::compareTo)))
+                                Comparator.nullsLast(String::compareTo)))  //次排序 按 id 字典序（保证稳定性）
                 .collect(Collectors.toCollection(ArrayList::new));
 
         if (Boolean.TRUE.equals(deepThinking) && enabled.isEmpty()) {
             log.warn("深度思考模式没有可用候选模型");
             return enabled;
         }
-
+        //提升首选模型
         promoteFirstChoiceModel(enabled, firstChoiceModelId);
 
         return enabled;
@@ -136,7 +149,7 @@ public class ModelSelector {
 
         AIModelProperties.ModelCandidate firstChoice = findCandidate(candidates, firstChoiceModelId);
         candidates.remove(firstChoice);
-        candidates.add(0, firstChoice);
+        candidates.add(0, firstChoice); //的语义是：把元素插到第 0 位，原来第 0 位及后面的元素整体右移一位
     }
 
     private List<ModelTarget> buildAvailableTargets(
@@ -145,7 +158,7 @@ public class ModelSelector {
         Map<String, AIModelProperties.ProviderConfig> providers = properties.getProviders();
 
         return candidates.stream()
-                .map(candidate -> buildModelTarget(candidate, providers))
+                .map(candidate -> buildModelTarget(candidate, providers))  //将其变成 ModelTarget类型
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
     }

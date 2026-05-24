@@ -60,13 +60,25 @@ public class RoutingEmbeddingService implements EmbeddingService {
                 .collect(Collectors.toMap(EmbeddingClient::provider, Function.identity()));
     }
 
+    /**
+     * 对单个文本进行向量化（Embedding）
+     * <p>
+     * 这是一个智能的向量嵌入方法，它不仅仅是调用一个 embedding 服务，而是实现了自动选择模型 + 失败重试 + 故障转移的完整机制。
+     * 说明：
+     * - 通常用于查询向量生成（Query Embedding）
+     * - 输出为 Float 向量列表，例如：[0.123f, -0.078f, ...]
+     *
+     * @param text 待向量化文本
+     * @return 文本对应的向量（长度固定，如 4096）
+     */
     @Override
     public List<Float> embed(String text) {
+        //故障转移执行器
         return executor.executeWithFallback(
                 ModelCapability.EMBEDDING,
-                selector.selectEmbeddingCandidates(),
-                target -> clientsByProvider.get(target.candidate().getProvider()),
-                (client, target) -> client.embed(text, target)
+                selector.selectEmbeddingCandidates(),  //候选模型列表
+                target -> clientsByProvider.get(target.candidate().getProvider()), //根据提供商获取客户端
+                (client, target) -> client.embed(text, target)  //调用 embedding API
         );
     }
 

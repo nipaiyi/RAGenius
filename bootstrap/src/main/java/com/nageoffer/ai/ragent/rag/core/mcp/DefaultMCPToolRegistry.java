@@ -48,6 +48,7 @@ public class DefaultMCPToolRegistry implements MCPToolRegistry {
 
     /**
      * Spring 容器中的所有 MCPToolExecutor Bean（自动注入）
+     * Spring 会自动把所有实现了该接口的 Bean 塞进这个 List
      */
     private final List<MCPToolExecutor> autoDiscoveredExecutors;
 

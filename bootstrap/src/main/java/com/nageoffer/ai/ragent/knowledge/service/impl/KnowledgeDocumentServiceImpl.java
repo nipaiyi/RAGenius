@@ -127,8 +127,11 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(kbId);
         Assert.notNull(kbDO, () -> new ClientException("知识库不存在"));
 
+        // 获得类型 是url 还是file 并携带判断校验
         SourceType sourceType = SourceType.normalize(requestParam.getSourceType());
+        // 校验 schedule
         validateSourceAndSchedule(sourceType, requestParam);
+        // 获得存储文件
         StoredFileDTO stored = resolveStoredFile(kbDO.getCollectionName(), sourceType, requestParam.getSourceLocation(), file);
         ProcessModeConfig modeConfig = resolveProcessModeConfig(requestParam);
 
@@ -157,19 +160,26 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         return BeanUtil.toBean(documentDO, KnowledgeDocumentVO.class);
     }
 
+    /**
+     * 启动文档分块任务
+     *
+     * @param docId 文档ID
+     */
     @Override
     public void startChunk(String docId) {
+        // ① 构建事件对象
         KnowledgeDocumentChunkEvent event = KnowledgeDocumentChunkEvent.builder()
                 .docId(docId)
                 .operator(UserContext.getUsername())
                 .build();
-
+        // ② 发送事务消息（核心！）
         messageQueueProducer.sendInTransaction(
                 chunkTopic,
                 docId,
                 "文档分块",
                 event,
                 arg -> {
+                    // ③ 更新文档状态为 RUNNING
                     int updated = documentMapper.update(
                             new LambdaUpdateWrapper<KnowledgeDocumentDO>()
                                     .set(KnowledgeDocumentDO::getStatus, DocumentStatus.RUNNING.getCode())
@@ -182,13 +192,20 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                         Assert.notNull(documentDO, () -> new ClientException("文档不存在"));
                         throw new ClientException("文档分块操作正在进行中，请稍后再试");
                     }
+                    //  补充事件的 kbId 字段
                     KnowledgeDocumentDO documentDO = documentMapper.selectById(docId);
                     event.setKbId(documentDO.getKbId());
+                    //同步定时任务配置
                     scheduleService.upsertSchedule(documentDO);
                 }
         );
     }
 
+    /**
+     * 执行文档分块任务
+     *
+     * @param docId 文档ID
+     */
     @Override
     public void executeChunk(String docId) {
         KnowledgeDocumentDO documentDO = documentMapper.selectById(docId);
@@ -200,8 +217,14 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         runChunkTask(documentDO);
     }
 
+    /**
+     * 运行文档分块任务
+     *
+     * @param documentDO 文档DO
+     */
     private void runChunkTask(KnowledgeDocumentDO documentDO) {
         String docId = documentDO.getId();
+        // 获取处理模式
         ProcessMode processMode = ProcessMode.normalize(documentDO.getProcessMode());
 
         KnowledgeDocumentChunkLogDO chunkLog = KnowledgeDocumentChunkLogDO.builder()
@@ -223,19 +246,22 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         try {
             List<VectorChunk> chunkResults;
             if (ProcessMode.PIPELINE == processMode) {
+                // pipeline 模式 ：pipeline流程
                 long start = System.currentTimeMillis();
                 chunkResults = runPipelineProcess(documentDO);
                 chunkDuration = System.currentTimeMillis() - start;
             } else {
+                //chunk 模式 ：标准分块流程  其中包含了文本提取、文档分块、向量嵌入
                 ChunkProcessResult result = runChunkProcess(documentDO);
-                extractDuration = result.extractDuration();
-                chunkDuration = result.chunkDuration();
-                embedDuration = result.embedDuration();
-                chunkResults = result.chunks();
+                extractDuration = result.extractDuration();// 抽取耗时
+                chunkDuration = result.chunkDuration(); // 分块耗时
+                embedDuration = result.embedDuration(); // 向量化耗时
+                chunkResults = result.chunks(); // 分块结果 其中包含了每个分块的文本内容 以及向量数据 还要元信息
             }
 
             long persistStart = System.currentTimeMillis();
             String collectionName = resolveCollectionName(documentDO.getKbId());
+            //原子性的持久化操作，负责将文档分块的最终结果保存到两个地方  关系型数据库  向量数据库
             int savedCount = persistChunksAndVectorsAtomically(collectionName, docId, chunkResults);
             persistDuration = System.currentTimeMillis() - persistStart;
 
@@ -252,19 +278,29 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         }
     }
 
+    /**
+     * 文档分块流程中最后的持久化阶段。
+     *
+     * @param collectionName 集合名称
+     * @param docId          文档ID
+     * @param chunkResults   分块结果
+     * @return 保存成功的分块数量
+     */
     private int persistChunksAndVectorsAtomically(String collectionName, String docId, List<VectorChunk> chunkResults) {
         List<KnowledgeChunkCreateRequest> chunks = chunkResults.stream()
                 .map(vc -> {
                     KnowledgeChunkCreateRequest req = new KnowledgeChunkCreateRequest();
-                    req.setChunkId(vc.getChunkId());
-                    req.setIndex(vc.getIndex());
-                    req.setContent(vc.getContent());
+                    req.setChunkId(vc.getChunkId()); // 分块ID
+                    req.setIndex(vc.getIndex());    // 分块索引
+                    req.setContent(vc.getContent()); // 分块内容
                     return req;
                 })
                 .toList();
+        // 原子性操作 持久化信息
+        // 开启一个数据库事务，确保下面的所有操作要么全部成功，要么全部失败回滚
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            knowledgeChunkService.deleteByDocId(docId);
-            knowledgeChunkService.batchCreate(docId, chunks);
+            knowledgeChunkService.deleteByDocId(docId); // 删除旧数据 可能是更新操作，需要先清理旧数据
+            knowledgeChunkService.batchCreate(docId, chunks); //批量创建新的分块记录到数据库
             vectorStoreService.deleteDocumentVectors(collectionName, docId);
             vectorStoreService.indexDocumentChunks(collectionName, docId, chunkResults);
             KnowledgeDocumentDO updateDocumentDO = KnowledgeDocumentDO.builder()
@@ -299,24 +335,37 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     /**
      * 使用分块策略处理文档，失败直接抛异常，由 runChunkTask 统一处理错误状态
      * 4 阶段中的前 3 阶段：Extract → Chunk → Embed
+     * 这一块的核心逻辑我的梳理是通过documentDO获得chunk_strategy字段，根据字段值选择固定分块模式 语义感知模式（marker_down） 也就是chunkingMode
+     * 之后根据chunkingMode得到对应的chunkingOptions 也就是具体的分块策略数值
+     * 再然后 获得文件的InputStream 使用tika去读取文件内容 （先获取解析器 再解析）
+     * 之后通过看你的分块策略 chunkingMode 找到对应的分块策略对象  chunkingStrategy
+     * 最后就可以进行分块了 向这个chunkingStrategy对象中传递两个参数  一个是text （读取到的文件） 还要一个是config（具体的分块策略数值）
      */
     private ChunkProcessResult runChunkProcess(KnowledgeDocumentDO documentDO) {
+        //  从数据库读取 chunk_strategy 字段，转成 ChunkingMode 枚举 选择固定分块模式 还是语义感知模式（marker_down）
         ChunkingMode chunkingMode = ChunkingMode.fromValue(documentDO.getChunkStrategy());
         KnowledgeBaseDO kbDO = knowledgeBaseMapper.selectById(documentDO.getKbId());
+        // 从数据库中获取 embeddingModel  也就是词向量模型  因为在文件传输时就会指定词向量模型 之后在分块流程中需要用到这个模型去做向量化
         String embeddingModel = kbDO.getEmbeddingModel();
+        // 根据 mode 和配置创建 Options  设置切刀的"切片厚度"、"重叠宽度"等
         ChunkingOptions config = buildChunkingOptions(chunkingMode, documentDO);
 
         long extractStart = System.currentTimeMillis();
         try (InputStream is = fileStorageService.openStream(documentDO.getFileUrl())) {
+            //这行代码是在使用 Apache Tika 解析器从各种格式的文件（PDF、Word、Excel 等）中提取纯文本内容。
+            //parserSelector.select(ParserType.TIKA.getType()) 先获取解析器 再解析
             String text = parserSelector.select(ParserType.TIKA.getType()).extractText(is, documentDO.getDocName());
             long extractDuration = System.currentTimeMillis() - extractStart;
 
+            // 获取分块器
             ChunkingStrategy chunkingStrategy = chunkingStrategyFactory.requireStrategy(chunkingMode);
             long chunkStart = System.currentTimeMillis();
+            //实际进行分块操作
             List<VectorChunk> chunks = chunkingStrategy.chunk(text, config);
             long chunkDuration = System.currentTimeMillis() - chunkStart;
 
             long embedStart = System.currentTimeMillis();
+            // 进行嵌入操作
             chunkEmbeddingService.embed(chunks, embeddingModel);
             long embedDuration = System.currentTimeMillis() - embedStart;
 
@@ -642,6 +691,9 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         return SourceType.URL == sourceType && Boolean.TRUE.equals(request.getScheduleEnabled());
     }
 
+    /**
+     * 校验上传参数
+     */
     private void validateSourceAndSchedule(SourceType sourceType, KnowledgeDocumentUploadRequest request) {
         String sourceLocation = StrUtil.trimToNull(request.getSourceLocation());
         if (SourceType.URL == sourceType && !StringUtils.hasText(sourceLocation)) {
@@ -682,16 +734,32 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         }
     }
 
+    /**
+     * 解析文件
+     * @param bucketName 存储桶名称
+     * @param sourceType 来源类型
+     * @param sourceLocation 来源地址 如果为url
+     * @param file 文件
+     */
     private StoredFileDTO resolveStoredFile(String bucketName, SourceType sourceType, String sourceLocation, MultipartFile file) {
         if (SourceType.FILE == sourceType) {
+            // 本地文件：调用 S3FileStorageService.upload()
             Assert.notNull(file, () -> new ClientException("上传文件不能为空"));
             return fileStorageService.upload(bucketName, file);
         }
+        // URL 远程拉取：调用 RemoteFileFetcher.fetchAndStore()
         return remoteFileFetcher.fetchAndStore(bucketName, sourceLocation);
     }
 
+    /**
+     * 解析分块配置
+     * @param mode 模式
+     * @param documentDO 文档
+     */
     private ChunkingOptions buildChunkingOptions(ChunkingMode mode, KnowledgeDocumentDO documentDO) {
+        //解析 chunk_config JSON 字段
         Map<String, Object> config = parseChunkConfig(documentDO.getChunkConfig());
+        //调用枚举的 createOptions 方法 - 这里是关键！
         return mode.createOptions(config);
     }
 
@@ -723,6 +791,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             return Map.of();
         }
         try {
+            //将 JSON 字符串反序列化成指定的 Java 类型。
             return objectMapper.readValue(json, new TypeReference<>() {
             });
         } catch (Exception e) {
@@ -750,3 +819,4 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         return arr;
     }
 }
+

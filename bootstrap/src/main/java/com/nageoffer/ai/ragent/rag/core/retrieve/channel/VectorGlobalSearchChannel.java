@@ -37,7 +37,7 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 
 /**
- * 向量全局检索通道
+ * 向量全局检索通道 在所有知识库中检索（广撒网兜底） 当然也是使用向量检索
  * <p>
  * 在所有知识库中进行向量检索，作为兜底策略
  * 当意图识别失败或置信度低时启用

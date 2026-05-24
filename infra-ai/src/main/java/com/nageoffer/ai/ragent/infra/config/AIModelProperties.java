@@ -186,7 +186,8 @@ public class AIModelProperties {
     public static class Stream {
 
         /**
-         * 消息分块大小
+         * 消息分块大小  这里是5，表示每5条消息分为一块进行发送，减少网络请求次数，提高效率
+         * 不过在yaml文件中配置为准5，这里只是为了方便测试
          */
         private Integer messageChunkSize = 5;
     }

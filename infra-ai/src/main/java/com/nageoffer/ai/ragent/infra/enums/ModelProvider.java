@@ -44,6 +44,11 @@ public enum ModelProvider {
     SILICON_FLOW("siliconflow"),
 
     /**
+     * DeepSeek OpenAI-compatible API
+     */
+    DEEP_SEEK("deepseek"),
+
+    /**
      * 空实现，用于测试或占位
      */
     NOOP("noop");

@@ -64,7 +64,7 @@ public class StreamTaskManager {
             if (StrUtil.isBlank(taskId)) {
                 return;
             }
-            cancelLocal(taskId);
+            cancelLocal(taskId); // 调用本地取消逻辑
         });
     }
 
@@ -89,7 +89,8 @@ public class StreamTaskManager {
 
     public void bindHandle(String taskId, StreamCancellationHandle handle) {
         StreamTaskInfo taskInfo = getOrCreate(taskId);
-        taskInfo.handle = handle;
+        taskInfo.handle = handle;  // 将句柄存储到任务信息中
+        // 如果任务已经被标记为取消（例如用户在绑定前就点了停止）
         if (taskInfo.cancelled.get() && handle != null) {
             handle.cancel();
         }
@@ -139,6 +140,7 @@ public class StreamTaskManager {
             return;
         }
 
+        // ② 调用句柄的 cancel 方法 ⭐ 核心步骤
         if (taskInfo.handle != null) {
             taskInfo.handle.cancel();
         }

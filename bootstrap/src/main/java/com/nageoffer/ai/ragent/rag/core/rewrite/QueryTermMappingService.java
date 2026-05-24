@@ -39,8 +39,10 @@ public class QueryTermMappingService {
     // 按优先级、长度缓存好的映射规则
     private volatile List<QueryTermMappingDO> cachedMappings = List.of();
 
+    // 启动时加载映射规则，后续可以加个定时任务定期刷新，或者提供接口手动刷新
     @PostConstruct
     public void loadMappings() {
+        // ① 从数据库查询所有启用的映射规则
         List<QueryTermMappingDO> dbList = mappingMapper.selectList(
                 Wrappers.lambdaQuery(QueryTermMappingDO.class)
                         .eq(QueryTermMappingDO::getEnabled, 1)
@@ -50,6 +52,7 @@ public class QueryTermMappingService {
                 .comparing(QueryTermMappingDO::getPriority, Comparator.nullsLast(Integer::compareTo)).reversed()
                 .thenComparing(m -> m.getSourceTerm() == null ? 0 : m.getSourceTerm().length(), Comparator.reverseOrder())
         );
+        // ③ 缓存到内存（volatile 保证可见性）
         cachedMappings = dbList;
 
         log.info("查询归一化映射规则加载完成, 共加载 {} 条规则", cachedMappings.size());
@@ -76,6 +79,7 @@ public class QueryTermMappingService {
             if (source == null || source.isEmpty() || target == null || target.isEmpty()) {
                 continue;
             }
+            // 执行安全替换
             result = QueryTermMappingUtil.applyMapping(result, source, target);
         }
 

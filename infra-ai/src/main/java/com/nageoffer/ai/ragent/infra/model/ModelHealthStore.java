@@ -35,7 +35,12 @@ public class ModelHealthStore {
     private final AIModelProperties properties;
 
     private final Map<String, ModelHealth> healthById = new ConcurrentHashMap<>();
-
+    /**
+     * 判断模型是否处于打开状态
+     *
+     * @param id 模型ID
+     * @return true表示模型处于打开状态，false表示模型处于关闭状态
+     */
     public boolean isOpen(String id) {
         ModelHealth health = healthById.get(id);
         if (health == null) {
@@ -44,6 +49,14 @@ public class ModelHealthStore {
         return health.state == State.OPEN && health.openUntil > System.currentTimeMillis();
     }
 
+    /** 判断是否允许调用模型
+     * - 如果模型处于打开状态且未到达半开状态，则不允许调用
+     * - 如果模型处于半开状态且已有调用在进行中，则不允许调用
+     * - 其他情况允许调用
+     *
+     * @param id 模型ID
+     * @return true表示允许调用，false表示不允许调用
+     */
     public boolean allowCall(String id) {
         if (id == null) {
             return false;

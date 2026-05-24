@@ -42,3 +42,10 @@ node_modules/
 dist/
 .vite/
 .env.local
+.env
+
+### Configuration ###
+# Environment files with sensitive data
+*.env
+!.env.example
+**/application-local.yaml

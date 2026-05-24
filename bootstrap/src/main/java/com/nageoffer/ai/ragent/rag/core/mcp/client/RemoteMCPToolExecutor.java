@@ -27,13 +27,14 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 远程 MCP 工具执行器
  * 实现 MCPToolExecutor 接口，通过 MCPClient 远程调用 MCP Server 上的工具
+ * 这定义了远程调用的类  而要想得到具体的远程工具 就需要实现这个类
  */
 @Slf4j
 @RequiredArgsConstructor
 public class RemoteMCPToolExecutor implements MCPToolExecutor {
 
-    private final MCPClient mcpClient;
-    private final MCPTool toolDefinition;
+    private final MCPClient mcpClient;   // HTTP 客户端  其实就是你配置的那个服务器的URL  通过这个客户端来发HTTP请求
+    private final MCPTool toolDefinition; // ← 工具定义（每个实例唯一）
 
     @Override
     public MCPTool getToolDefinition() {
@@ -42,6 +43,7 @@ public class RemoteMCPToolExecutor implements MCPToolExecutor {
 
     @Override
     public MCPResponse execute(MCPRequest request) {
+        //发 HTTP 请求
         long start = System.currentTimeMillis();
         try {
             String result = mcpClient.callTool(toolDefinition.getToolId(), request.getParameters());

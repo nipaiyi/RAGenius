@@ -40,6 +40,11 @@ public class DefaultConversationMemoryService implements ConversationMemoryServi
         this.summaryService = summaryService;
     }
 
+    /**
+     * 加载对话记忆
+     * @param conversationId 对话ID
+     * @param userId         用户ID
+     */
     @Override
     public List<ChatMessage> load(String conversationId, String userId) {
         // 参数校验
@@ -49,22 +54,25 @@ public class DefaultConversationMemoryService implements ConversationMemoryServi
 
         long startTime = System.currentTimeMillis();
         try {
-            // 并行加载摘要和历史记录
+            //并行加载摘要和历史记录 摘要和历史记录是两个独立的数据源，没有依赖关系
+            //加载长对话压缩摘要 t_conversation_summary 表
             CompletableFuture<ChatMessage> summaryFuture = CompletableFuture.supplyAsync(
                     () -> loadSummaryWithFallback(conversationId, userId)
             );
+            //加载最近 N 轮对话的详细记录 t_conversation_message 表
             CompletableFuture<List<ChatMessage>> historyFuture = CompletableFuture.supplyAsync(
                     () -> loadHistoryWithFallback(conversationId, userId)
             );
 
             // 等待所有任务完成后合并结果
             return CompletableFuture.allOf(summaryFuture, historyFuture)
-                    .thenApply(v -> {
+                    .thenApply(v -> {  //thenApply() 在两个任务完成后执行合并逻辑
+                        //获取两个任务的结果 因为不然在其外都有一层CompletableFuture包裹
                         ChatMessage summary = summaryFuture.join();
                         List<ChatMessage> history = historyFuture.join();
                         log.debug("加载对话记忆 - conversationId: {}, userId: {}, 摘要: {}, 历史消息数: {}, 耗时: {}ms",
                                 conversationId, userId, summary != null, history.size(), System.currentTimeMillis() - startTime);
-                        return attachSummary(summary, history);
+                        return attachSummary(summary, history);  //attachSummary() 将摘要拼接到历史记录前面
                     })
                     .join();
         } catch (Exception e) {
@@ -78,7 +86,7 @@ public class DefaultConversationMemoryService implements ConversationMemoryServi
      */
     private ChatMessage loadSummaryWithFallback(String conversationId, String userId) {
         try {
-            return summaryService.loadLatestSummary(conversationId, userId);
+            return summaryService.loadLatestSummary(conversationId, userId); //底层就是一个sql语句  类似于SELECT * FROM t_conversation_summary WHERE conversation_id=? AND user_id=?
         } catch (Exception e) {
             log.warn("加载摘要失败，将跳过摘要 - conversationId: {}, userId: {}", conversationId, userId, e);
             return null;
@@ -103,8 +111,9 @@ public class DefaultConversationMemoryService implements ConversationMemoryServi
         if (StrUtil.isBlank(conversationId) || StrUtil.isBlank(userId)) {
             return null;
         }
+        // 追加消息
         String messageId = memoryStore.append(conversationId, userId, message);
-        summaryService.compressIfNeeded(conversationId, userId, message);
+        summaryService.compressIfNeeded(conversationId, userId, message); // 触发摘要 判断是不是需要进行压缩 如果需要则进行压缩
         return messageId;
     }
 

@@ -56,6 +56,12 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
         syncSchedule(documentDO, false);
     }
 
+    /**
+     * 同步定时任务
+     *只处理 URL 类型的文档，根据文档的定时配置创建或更新定时任务记录
+     * @param documentDO 文档信息
+     * @param allowCreate 是否允许创建 默认是true
+     */
     private void syncSchedule(KnowledgeDocumentDO documentDO, boolean allowCreate) {
         if (documentDO == null) {
             return;
@@ -63,11 +69,12 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
         if (documentDO.getId() == null || documentDO.getKbId() == null) {
             return;
         }
+        // 只处理 URL 类型的文档
         if (!SourceType.URL.getValue().equalsIgnoreCase(documentDO.getSourceType())) {
             return;
         }
         boolean docEnabled = documentDO.getEnabled() == null || documentDO.getEnabled() == 1;
-        String cron = documentDO.getScheduleCron();
+        String cron = documentDO.getScheduleCron();  //定时表达式
         boolean enabled = documentDO.getScheduleEnabled() != null && documentDO.getScheduleEnabled() == 1;
         if (!StringUtils.hasText(cron)) {
             enabled = false;
@@ -76,6 +83,7 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
             enabled = false;
         }
 
+        // 计算下一次执行时间
         Date nextRunTime = null;
         if (enabled) {
             try {
@@ -88,6 +96,7 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
             }
         }
 
+        // 查询数据库中是否已有定时配置
         KnowledgeDocumentScheduleDO existing = scheduleMapper.selectOne(
                 new LambdaQueryWrapper<KnowledgeDocumentScheduleDO>()
                         .eq(KnowledgeDocumentScheduleDO::getDocId, documentDO.getId())
@@ -96,8 +105,9 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
 
         if (existing == null) {
             if (!allowCreate) {
-                return;
+                return; /// 不允许创建则直接返回
             }
+            //新增配置
             KnowledgeDocumentScheduleDO schedule = KnowledgeDocumentScheduleDO.builder()
                     .docId(documentDO.getId())
                     .kbId(documentDO.getKbId())
@@ -107,6 +117,7 @@ public class KnowledgeDocumentScheduleServiceImpl implements KnowledgeDocumentSc
                     .build();
             scheduleMapper.insert(schedule);
         } else {
+            //更新配置
             existing.setCronExpr(cron);
             existing.setEnabled(enabled ? 1 : 0);
             existing.setNextRunTime(nextRunTime);

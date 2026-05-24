@@ -157,7 +157,7 @@ public class KnowledgeChunkServiceImpl implements KnowledgeChunkService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class)  //声明事务管理  Exception.class触发这种异常选择回滚
     public void batchCreate(String docId, List<KnowledgeChunkCreateRequest> requestParams, boolean writeVector) {
         if (CollUtil.isEmpty(requestParams)) {
             return;

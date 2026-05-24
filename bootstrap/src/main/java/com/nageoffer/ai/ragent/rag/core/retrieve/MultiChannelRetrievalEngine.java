@@ -58,7 +58,7 @@ public class MultiChannelRetrievalEngine {
     /**
      * 执行多通道检索（仅 KB 场景）
      *
-     * @param subIntents 子问题意图列表
+     * @param subIntents 子问题意图列表  不过我看好像只传过来一个 就是一个一个传的 但是这里是用List接收的
      * @param topK       期望返回的结果数量
      * @return 检索到的 Chunk 列表
      */
@@ -68,17 +68,21 @@ public class MultiChannelRetrievalEngine {
         SearchContext context = buildSearchContext(subIntents, topK);
 
         // 【阶段1：多通道并行检索】
+        // 何为多通道 其实多种检索策略/数据源的并行执行   这个项目定义了 4 种通道类型，但当前只实现了 2 个
+        // 实现了：IntentDirectedSearchChannel（意图定向检索通道）、VectorGlobalSearchChannel（向量全局检索通道） 关键词和混合都没有实现
         List<SearchChannelResult> channelResults = executeSearchChannels(context);
         if (CollUtil.isEmpty(channelResults)) {
             return List.of();
         }
 
         // 【阶段2：后置处理器链】
+        // 合并 → 清洗 → 排序 → 截断，最终只给 LLM 留下最精华的那几条。  实现了两个处理器  去重和rerank
         return executePostProcessors(channelResults, context);
     }
 
     /**
      * 执行所有启用的检索通道
+     * 并行执行所有启用的检索通道，收集各通道的检索结果，并统计执行情况。
      */
     private List<SearchChannelResult> executeSearchChannels(SearchContext context) {
         // 过滤启用的通道
@@ -166,7 +170,7 @@ public class MultiChannelRetrievalEngine {
      */
     private List<RetrievedChunk> executePostProcessors(List<SearchChannelResult> results,
                                                        SearchContext context) {
-        // 过滤启用的处理器并排序
+        // 获取启用的处理器并排序
         List<SearchResultPostProcessor> enabledProcessors = postProcessors.stream()
                 .filter(processor -> processor.isEnabled(context))
                 .sorted(Comparator.comparingInt(SearchResultPostProcessor::getOrder))

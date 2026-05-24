@@ -80,6 +80,7 @@ public class BaiLianRerankClient implements RerankClient {
         return doRerank(query, dedup, topN, target);
     }
 
+    //太长了没看 大概就是调用百炼的接口
     private List<RetrievedChunk> doRerank(String query, List<RetrievedChunk> candidates, int topN, ModelTarget target) {
         AIModelProperties.ProviderConfig provider = requireProvider(target);
 

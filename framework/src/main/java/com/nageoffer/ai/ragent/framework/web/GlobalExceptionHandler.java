@@ -55,16 +55,21 @@ public class GlobalExceptionHandler {
     /**
      * 拦截参数验证异常
      */
-    @SneakyThrows
-    @ExceptionHandler(value = MethodArgumentNotValidException.class)
+    @SneakyThrows // 忽略编译错误
+    @ExceptionHandler(value = MethodArgumentNotValidException.class)  //这行代码是一个异常处理器注解，用于拦截并处理参数校验失败的异常。
     public Result<Void> validExceptionHandler(HttpServletRequest request, MethodArgumentNotValidException ex) {
+        // 1. 获取绑定结果（包含所有校验错误）
         BindingResult bindingResult = ex.getBindingResult();
+        // 2. 获取第一个字段错误
         FieldError firstFieldError = CollectionUtil.getFirst(bindingResult.getFieldErrors());
+        // 3. 提取错误消息（如果为空则返回空字符串）
         String exceptionStr = Optional.ofNullable(firstFieldError)
                 .map(FieldError::getDefaultMessage)
                 .orElse(StrUtil.EMPTY);
         log.error("[{}] {} [ex] {}", request.getMethod(), getUrl(request), exceptionStr);
+        // 4. 返回统一错误响应
         return Results.failure(BaseErrorCode.CLIENT_ERROR.code(), exceptionStr);
+        // 返回: { code: "A000001", message: "知识库名称不能为空" }
     }
 
     /**
@@ -88,6 +93,7 @@ public class GlobalExceptionHandler {
 
     /**
      * 拦截未登录异常
+     * 处理 Sa-Token 异常
      */
     @ExceptionHandler(value = NotLoginException.class)
     public Result<Void> notLoginException(HttpServletRequest request, NotLoginException ex) {
@@ -97,6 +103,7 @@ public class GlobalExceptionHandler {
 
     /**
      * 拦截无角色权限异常
+     * 处理 Sa-Token 异常
      */
     @ExceptionHandler(value = NotRoleException.class)
     public Result<Void> notRoleException(HttpServletRequest request, NotRoleException ex) {

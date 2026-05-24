@@ -36,19 +36,33 @@ public class PgRetrieverService implements RetrieverService {
     private final JdbcTemplate jdbcTemplate;
     private final EmbeddingService embeddingService;
 
+    /**
+     * 根据 Query 进行检索
+     *
+     * @param request 向量检索请求参数
+     * @return RetrievedChunk 列表（按相似度排序）
+     */
     @Override
     public List<RetrievedChunk> retrieve(RetrieveRequest request) {
         List<Float> embedding = embeddingService.embed(request.getQuery());
-        float[] vector = normalize(toArray(embedding));
-        return retrieveByVector(vector, request);
+        float[] vector = normalize(toArray(embedding)); //归一化后的向量
+        return retrieveByVector(vector, request); //最后得到的结果
     }
 
+    /**
+     * 根据向量进行检索
+     * 基于 PostgreSQL 的向量检索
+     *
+     * @param vector        查询向量
+     * @param request 向量检索请求参数
+     * @return RetrievedChunk 列表（按相似度排序）
+     */
     @Override
     public List<RetrievedChunk> retrieveByVector(float[] vector, RetrieveRequest request) {
         // 设置ef_search提升召回率
         // noinspection SqlDialectInspection,SqlNoDataSourceInspection
-        jdbcTemplate.execute("SET hnsw.ef_search = 200");
-
+        jdbcTemplate.execute("SET hnsw.ef_search = 200"); //搜索扩展因子 值越大：搜索更彻底，召回率更高，但速度更慢
+        //转换向量为 SQL 字面量
         String vectorLiteral = toVectorLiteral(vector);
         // noinspection SqlDialectInspection,SqlNoDataSourceInspection
         return jdbcTemplate.query("SELECT id, content, 1 - (embedding <=> ?::vector) AS score FROM t_knowledge_vector WHERE metadata->>'collection_name' = ? ORDER BY embedding <=> ?::vector LIMIT ?",

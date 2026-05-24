@@ -53,7 +53,7 @@ public final class IdempotentSubmitAspect {
      */
     @Around("@annotation(com.nageoffer.ai.ragent.framework.idempotent.IdempotentSubmit)")
     public Object idempotentSubmit(ProceedingJoinPoint joinPoint) throws Throwable {
-        IdempotentSubmit idempotentSubmit = getIdempotentSubmitAnnotation(joinPoint);
+        IdempotentSubmit idempotentSubmit = getIdempotentSubmitAnnotation(joinPoint); // 获取自定义防重复提交注解
         // 获取分布式锁标识
         String lockKey = buildLockKey(joinPoint, idempotentSubmit);
         RLock lock = redissonClient.getLock(lockKey);
@@ -64,15 +64,16 @@ public final class IdempotentSubmitAspect {
         Object result;
         try {
             // 执行标记了防重复提交注解的方法原逻辑
-            result = joinPoint.proceed();
+            result = joinPoint.proceed();// 执行原始的 chat() 方法
         } finally {
-            lock.unlock();
+            lock.unlock();//释放锁
         }
         return result;
     }
 
     /**
      * @return 返回自定义防重复提交注解
+     * @param joinPoint 方法执行切点
      */
     public static IdempotentSubmit getIdempotentSubmitAnnotation(ProceedingJoinPoint joinPoint) throws NoSuchMethodException {
         MethodSignature methodSignature = (MethodSignature) joinPoint.getSignature();
@@ -102,6 +103,9 @@ public final class IdempotentSubmitAspect {
         return DigestUtil.md5Hex(gson.toJson(joinPoint.getArgs()).getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * @return 构建分布式锁标识
+     */
     private String buildLockKey(ProceedingJoinPoint joinPoint, IdempotentSubmit idempotentSubmit) {
         if (StrUtil.isNotBlank(idempotentSubmit.key())) {
             MethodSignature signature = (MethodSignature) joinPoint.getSignature();

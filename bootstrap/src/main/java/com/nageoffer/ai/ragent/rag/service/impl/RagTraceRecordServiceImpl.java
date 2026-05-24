@@ -43,6 +43,10 @@ public class RagTraceRecordServiceImpl implements RagTraceRecordService {
         runMapper.insert(run);
     }
 
+    /**
+     * 结束 RAG Trace 运行
+     * 更新一下追踪的数据
+     */
     @Override
     public void finishRun(String traceId, String status, String errorMessage, Date endTime, long durationMs) {
         RagTraceRunDO update = RagTraceRunDO.builder()

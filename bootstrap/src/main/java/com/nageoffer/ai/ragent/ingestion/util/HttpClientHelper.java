@@ -49,7 +49,16 @@ public class HttpClientHelper {
         return doGet(url, headers, maxBytes);
     }
 
+    /**
+     * 获取文件流
+     *
+     * @param url      请求的 URL
+     * @param headers  请求头 不过传过来的好像是个空 估计作为存储的
+     * @param maxBytes 最大字节数
+     * @return 文件流
+     */
     public HttpFetchStream openStream(String url, Map<String, String> headers, long maxBytes) {
+        //下面一大块 在之前做过类似的 不过是获取的仅仅是头信息 而不是包含了body 62--83
         Request.Builder builder = new Request.Builder().url(url);
         if (headers != null) {
             headers.forEach(builder::addHeader);
@@ -68,10 +77,12 @@ public class HttpClientHelper {
             String etag = response.header("ETag");
             String lastModified = response.header("Last-Modified");
             Long contentLength = parseContentLength(response.header("Content-Length"));
+            //会发现在这里做了两层校验 一层是服务器声明的文件大小。 另外一层是读取的流 检测的文件实际大小
             if (maxBytes > 0 && contentLength != null && contentLength > maxBytes) {
                 response.close();
                 throw new ServiceException("文件大小超过限制: " + maxBytes + " bytes");
             }
+            //做校验文件大小是否合规 最后获得一个输出流
             InputStream bodyStream = responseBody == null
                     ? InputStream.nullInputStream()
                     : wrapWithLimit(responseBody.byteStream(), maxBytes);
@@ -115,10 +126,17 @@ public class HttpClientHelper {
         }
     }
 
+    /**
+     * 发送 HEAD 请求，获取文件信息 只返回文件的元信息 因为在 130 先发送一个 HEAD 请求，获取文件信息 最后将文件信息返回回去
+     *
+     * @param url      请求的 URL
+     * @param headers  请求头
+     * @return 文件信息
+     */
     public HttpHeadResponse head(String url, Map<String, String> headers) {
         Request.Builder builder = new Request.Builder().url(url);
         if (headers != null) {
-            headers.forEach(builder::addHeader);
+            headers.forEach(builder::addHeader); //不过好像是空的 就直接过了吧
         }
         try (Response response = client.newCall(builder.head().build()).execute()) {
             if (!response.isSuccessful()) {
@@ -126,7 +144,7 @@ public class HttpClientHelper {
             }
             String contentType = response.header("Content-Type");
             String disposition = response.header("Content-Disposition");
-            String fileName = resolveFileName(disposition, url);
+            String fileName = resolveFileName(disposition, url); //通过disposition 或者文件名称  Content-Disposition: attachment; filename="example.pdf"
             String etag = response.header("ETag");
             String lastModified = response.header("Last-Modified");
             Long contentLength = parseContentLength(response.header("Content-Length"));

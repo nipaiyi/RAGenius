@@ -37,10 +37,12 @@ public interface QueryRewriteService {
     /**
      * 可选：改写 + 拆分多问句
      * 默认实现仅返回改写结果并将其作为单个子问题
+     * 不支持会话历史的版本
      */
     default RewriteResult rewriteWithSplit(String userQuestion) {
         String rewritten = rewrite(userQuestion);
-        return new RewriteResult(rewritten, List.of(rewritten));
+        return new RewriteResult(rewritten, List.of(rewritten)); //无所谓的 虽然这里表现的是并没有对问题进行拆分 而是直接将问题改写后的结果作为子问题 但是在具体接口实现中 会重写这个方法
+                                                                 // 以重写的方法为准  当没有拆分的需求时  直接返回改写后的结果 并且如果没用重写rewriteWithSplit 方法就会命中这个默认方法
     }
 
     /**
@@ -48,6 +50,6 @@ public interface QueryRewriteService {
      * 默认实现忽略历史，回退到基础改写逻辑
      */
     default RewriteResult rewriteWithSplit(String userQuestion, List<ChatMessage> history) {
-        return rewriteWithSplit(userQuestion);
+        return rewriteWithSplit(userQuestion); //忽略历史，回退到基础改写逻辑 这是在没有历史时的兜底方案 其实有历史的时候还是会调用有历史的重写方法
     }
 }

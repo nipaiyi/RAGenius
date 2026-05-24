@@ -124,7 +124,7 @@ CREATE TABLE `t_intent_node`
     `collection_name`       varchar(128)         DEFAULT NULL COMMENT '关联的Collection名称',
     `top_k`                 int(11) DEFAULT NULL COMMENT '知识库检索TopK',
     `mcp_tool_id`           varchar(128)         DEFAULT NULL COMMENT 'MCP工具ID',
-    `kind`                  tinyint(1) NOT NULL DEFAULT '0' COMMENT '类型 0：RAG知识库类 1：SYSTEM系统交互类',
+    `kind`                  tinyint(1) NOT NULL DEFAULT '0' COMMENT '类型 0：RAG知识库类 1：SYSTEM系统交互类 2：MCP工具调用类',
     `prompt_snippet`        text COMMENT '提示词片段',
     `prompt_template`       text COMMENT '提示词模板',
     `param_prompt_template` text COMMENT '参数提取提示词模板（MCP模式专属）',

@@ -68,8 +68,9 @@ public class RocketMQProducerAdapter implements MessageQueueProducer {
         keys = StrUtil.isEmpty(keys) ? UUID.randomUUID().toString() : keys;
         String txId = UUID.randomUUID().toString();
 
+        // 注册本地事务 把“这条事务消息对应要执行的本地事务逻辑”先存起来，等 RocketMQ 回调时能准确找到并执行。
         transactionListener.registerLocalTransaction(txId, localTransaction);
-
+        // 注册事务回查
         Message<MessageWrapper<Object>> message = MessageBuilder
                 .withPayload(MessageWrapper.builder().keys(keys).body(body).build())
                 .setHeader(MessageConst.PROPERTY_KEYS, keys)
@@ -79,6 +80,8 @@ public class RocketMQProducerAdapter implements MessageQueueProducer {
 
         TransactionSendResult sendResult;
         try {
+            // 发送事务消息（half message）sendMessageInTransaction 就是表明发送的是half message  而half message 就是“先发但先不让别人看到”的事务准备消息
+            //half message 消费者一开始看不到，只有在事务最终被 提交（COMMIT） 之后，才会真正被消费者消费到。
             sendResult = rocketMQTemplate.sendMessageInTransaction(topic, message, null);
         } catch (Throwable ex) {
             log.error("[生产者] {} - 事务消息发送失败，topic: {}, keys: {}", bizDesc, topic, keys, ex);

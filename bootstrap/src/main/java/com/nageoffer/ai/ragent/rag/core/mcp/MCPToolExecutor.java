@@ -19,6 +19,7 @@ package com.nageoffer.ai.ragent.rag.core.mcp;
 
 /**
  * MCP 工具执行器接口
+ * 定义工具的执行契约，所有具体工具必须实现此接口。
  */
 public interface MCPToolExecutor {
 

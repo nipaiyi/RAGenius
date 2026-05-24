@@ -77,10 +77,14 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
             throw new ServiceException("知识库名称已存在：" + requestParam.getName());
         }
 
+        // Collection 名称格式校验（同时作为 Milvus Collection 名和 S3 Bucket 名）
+        String collectionName = requestParam.getCollectionName();
+        validateCollectionName(collectionName);
+
         KnowledgeBaseDO kbDO = KnowledgeBaseDO.builder()
                 .name(requestParam.getName())
                 .embeddingModel(requestParam.getEmbeddingModel())
-                .collectionName(requestParam.getCollectionName())
+                .collectionName(collectionName)
                 .createdBy(UserContext.getUsername())
                 .updatedBy(UserContext.getUsername())
                 .deleted(0)
@@ -250,5 +254,30 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
             vo.setDocumentCount(docCount != null ? docCount : 0L);
             return vo;
         });
+    }
+
+    /**
+     * 校验 collectionName 是否同时满足 S3 Bucket 和 Milvus Collection 命名规范。
+     * <p>
+     * S3 Bucket 命名规则:
+     * - 只能包含小写字母、数字和连字符（-）
+     * - 不能包含下划线（_）或大写字母
+     * - 必须以小写字母或数字开头和结尾
+     * - 长度在 3-63 之间
+     */
+    private void validateCollectionName(String collectionName) {
+        if (collectionName == null || collectionName.isBlank()) {
+            throw new ClientException("Collection 名称不能为空");
+        }
+        if (collectionName.length() < 3 || collectionName.length() > 63) {
+            throw new ClientException("Collection 名称长度必须在 3-63 之间");
+        }
+        if (!collectionName.matches("^[a-z0-9][a-z0-9\\-]*[a-z0-9]$")) {
+            throw new ClientException(
+                    "Collection 名称只能包含小写字母、数字和连字符（-），且必须以字母或数字开头和结尾。不允许使用下划线（_）");
+        }
+        if (collectionName.contains("--")) {
+            throw new ClientException("Collection 名称不能包含连续连字符（--）");
+        }
     }
 }

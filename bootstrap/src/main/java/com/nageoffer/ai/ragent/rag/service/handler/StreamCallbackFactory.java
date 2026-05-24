@@ -33,7 +33,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequiredArgsConstructor
 public class StreamCallbackFactory {
 
-    private final AIModelProperties modelProperties;
+    private final AIModelProperties modelProperties; //获得模型配置
     private final ConversationMemoryService memoryService;
     private final ConversationGroupService conversationGroupService;
     private final StreamTaskManager taskManager;
@@ -49,16 +49,17 @@ public class StreamCallbackFactory {
     public StreamCallback createChatEventHandler(SseEmitter emitter,
                                                  String conversationId,
                                                  String taskId) {
+        //这里把所有需要的依赖都打包成一个参数对象，体现了建造者模式。
         StreamChatHandlerParams params = StreamChatHandlerParams.builder()
                 .emitter(emitter)
                 .conversationId(conversationId)
                 .taskId(taskId)
-                .modelProperties(modelProperties)
-                .memoryService(memoryService)
-                .conversationGroupService(conversationGroupService)
-                .taskManager(taskManager)
+                .modelProperties(modelProperties)   // 模型配置（如 chunk 大小）
+                .memoryService(memoryService)        // 会话记忆服务
+                .conversationGroupService(conversationGroupService) // 会话组服务
+                .taskManager(taskManager)    // 任务管理器
                 .build();
-
+        //创建具体的处理器实例
         return new StreamChatEventHandler(params);
     }
 }

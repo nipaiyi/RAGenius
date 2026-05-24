@@ -1,7 +1,7 @@
 server:
-  port: 9090
+  port: ${APP_PORT:9090}
   servlet:
-    context-path: /api/ragent
+    context-path: ${APP_CONTEXT_PATH:/api/ragent}
 
 spring:
   application:
@@ -15,9 +15,9 @@ spring:
   datasource:
     driver-class-name: org.postgresql.Driver
     type: com.zaxxer.hikari.HikariDataSource
-    username: postgres
-    password: postgres
-    url: jdbc:postgresql://127.0.0.1:5432/ragent?client_encoding=UTF8
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD:postgres}
+    url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_PORT:5432}/${POSTGRES_DB:ragent}?client_encoding=UTF8
     hikari:
       connection-timeout: 5000
       idle-timeout: 600000
@@ -28,18 +28,18 @@ spring:
 
   data:
     redis:
-      host: 127.0.0.1
-      port: 6379
-      password: 123456
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
 
 rocketmq:
-  name-server: 127.0.0.1:9876
+  name-server: ${ROCKETMQ_NAME_SERVER:127.0.0.1:9876}
   producer:
     group: ragent-producer${unique-name:}_pg
     send-message-timeout: 2000
 
 milvus:
-  uri: http://localhost:19530
+  uri: ${MILVUS_URI:http://localhost:19530}
 
 rag:
   vector:
@@ -88,7 +88,7 @@ rag:
   mcp:
     servers:
       - name: default
-        url: http://localhost:9099
+        url: ${MCP_SERVER_URL:http://localhost:9099}
 
   search:
     channels:
@@ -106,13 +106,13 @@ rag:
 ai:
   providers:
     ollama:
-      url: http://localhost:11434
+      url: ${OLLAMA_URL:http://localhost:11434}
       endpoints:
         chat: /api/chat
         embedding: /api/embed
     bailian:
       url: https://dashscope.aliyuncs.com
-      api-key: ${BAILIAN_API_KEY:}
+      api-key: ${BAILIAN_AP I_KEY:}
       endpoints:
         chat: /compatible-mode/v1/chat/completions
         rerank: /api/v1/services/rerank/text-rerank/text-rerank
@@ -122,6 +122,11 @@ ai:
       endpoints:
         chat: /v1/chat/completions
         embedding: /v1/embeddings
+    deepseek:
+      url: https://api.deepseek.com
+      api-key: ${DEEPSEEK_API_KEY:}
+      endpoints:
+        chat: /v1/chat/completions
 
   selection:
     failure-threshold: 2
@@ -131,13 +136,22 @@ ai:
     message-chunk-size: 1
 
   chat:
-    default-model: qwen3-max
-    deep-thinking-model: qwen3-max
-    candidates:
+    default-model: deepseek-v4-flash
+    deep-thinking-model: deepseek-v4-pro
+    candidates:                     # 候选模型列表
+      - id: deepseek-v4-flash
+        provider: deepseek
+        model: deepseek-v4-flash
+        priority: 0
+      - id: deepseek-v4-pro
+        provider: deepseek
+        model: deepseek-v4-pro
+        supports-thinking: true
+        priority: 0
       - id: qwen-plus
         provider: bailian
         model: qwen-plus-latest
-        priority: 1
+        priority: 1             # 优先级（数值越小越高）
       - id: qwen3-max
         provider: bailian
         model: qwen3-max
@@ -180,9 +194,9 @@ ai:
         priority: 100
 
 rustfs:
-  url: http://localhost:9000
-  access-key-id: rustfsadmin
-  secret-access-key: rustfsadmin
+  url: ${RUSTFS_URL:http://localhost:9000}
+  access-key-id: ${RUSTFS_ACCESS_KEY_ID:}
+  secret-access-key: ${RUSTFS_SECRET_ACCESS_KEY:}
 
 sa-token:
   token-name: Authorization

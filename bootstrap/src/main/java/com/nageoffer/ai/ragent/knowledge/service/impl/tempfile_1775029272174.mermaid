@@ -1,0 +1,27 @@
+graph TD
+    A[用户上传文档] --> B[保存文档记录]
+    B --> C[发送事务消息]
+    C --> D[RocketMQ 回调执行本地事务]
+    D --> E[消息入队]
+    E --> F[消费者接收消息]
+    F --> G{判断处理模式}
+    
+    G -->|Pipeline 模式 | H[执行 Ingestion Pipeline]
+    G -->|Chunk 模式 | I[标准分块流程]
+    
+    H --> H1[Fetcher 节点]
+    H1 --> H2[Parser 节点 - 文本提取]
+    H2 --> H3[Enhancer 节点 - AI 增强<br/>可选]
+    H3 --> H4[Chunker 节点 - 分块 + 向量嵌入]
+    H4 --> H5[Enricher 节点 - 元数据增强<br/>可选]
+    H5 --> H6[Indexer 节点 - 写入向量库]
+    
+    I --> I1[文本提取<br/>parserSelector.extractText]
+    I1 --> I2[分块处理<br/>chunkingStrategy.chunk]
+    I2 --> I3[向量嵌入<br/>chunkEmbeddingService.embed]
+    
+    H6 --> J[持久化到数据库]
+    I3 --> J
+    
+    J --> K[更新文档状态为 COMPLETED]
+    K --> L[✅ 完成]

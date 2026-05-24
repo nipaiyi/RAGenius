@@ -54,6 +54,9 @@ public class PromptTemplateLoader {
         if (StrUtil.isBlank(path)) {
             throw new IllegalArgumentException("提示模板路径为空");
         }
+        //是 Java 中 ConcurrentHashMap 的方法，用于高效缓存和懒加载
+        //检查缓存中是否存在键 path。如果不存在，则调用 this::readResource 方法（即 readResource(path)）来读取模板内容，
+        //将结果放入缓存，并返回该值；如果已存在，则直接返回缓存中的值。
         return cache.computeIfAbsent(path, this::readResource);
     }
 
@@ -65,7 +68,8 @@ public class PromptTemplateLoader {
      * @return 渲染后的完整提示文本
      */
     public String render(String path, Map<String, String> slots) {
-        String template = load(path);
+        String template = load(path); // 加载模板 得到模板内容
+        // 填充模板中的占位符 得到完整的提示文本
         String filled = PromptTemplateUtils.fillSlots(template, slots);
         return PromptTemplateUtils.cleanupPrompt(filled);
     }
@@ -79,7 +83,7 @@ public class PromptTemplateLoader {
      */
     private String readResource(String path) {
         String location = path.startsWith("classpath:") ? path : "classpath:" + path;
-        Resource resource = resourceLoader.getResource(location);
+        Resource resource = resourceLoader.getResource(location); // 获取资源对象
         if (!resource.exists()) {
             throw new IllegalStateException("提示词模板路径不存在：" + path);
         }

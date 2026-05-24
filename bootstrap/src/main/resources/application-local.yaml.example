@@ -1,0 +1,41 @@
+# Local override template (copy to application-local.yaml)
+# Keep real secrets out of git.
+
+server:
+  port: 9090
+  servlet:
+    context-path: /api/ragent
+
+spring:
+  datasource:
+    username: postgres
+    password: your_password_here
+    url: jdbc:postgresql://127.0.0.1:5432/ragent?client_encoding=UTF8
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: your_redis_password_here
+
+rocketmq:
+  name-server: 127.0.0.1:9876
+
+milvus:
+  uri: http://localhost:19530
+
+ai:
+  providers:
+    bailian:
+      api-key: sk-your-bailian-api-key-here
+    siliconflow:
+      api-key: sk-your-siliconflow-api-key-here
+    deepseek:
+      api-key: sk-your-deepseek-api-key-here
+
+rustfs:
+  url: http://localhost:9000
+  access-key-id: your_access_key_here
+  secret-access-key: your_secret_key_here
+
+app:
+  demo-mode: false

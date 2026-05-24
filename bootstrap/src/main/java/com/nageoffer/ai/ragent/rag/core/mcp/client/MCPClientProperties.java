@@ -32,8 +32,10 @@ public class MCPClientProperties {
 
     /**
      * MCP Server 列表
+     * 通过配置文件得到 可以便利的增减配置
      */
     private List<ServerConfig> servers = new ArrayList<>();
+
 
     @Data
     public static class ServerConfig {

@@ -46,7 +46,7 @@ public interface MessageQueueProducer {
      * {@link DelegatingTransactionListener#registerChecker(String, TransactionChecker)} 注册
      *
      * @param topic            目标 topic
-     * @param keys             业务 key
+     * @param keys             业务 key 文档id
      * @param bizDesc          业务描述
      * @param body             业务载荷
      * @param localTransaction 本地事务逻辑，在 half 消息发送成功后执行；抛异常则回滚消息

@@ -34,33 +34,62 @@ final class OpenAIStyleSseParser {
     private OpenAIStyleSseParser() {
     }
 
+    /**
+     * 解析 SSE 行
+     *
+     * @param line SSE 行
+     * @param gson Gson 对象
+     * @param reasoningEnabled 是否启用推理模式
+     * @return 解析结果
+     */
+    /**
+     * SSE数据格式
+     * data: {"choices":[{"delta":{"content":"你"},"finish_reason":null}]}
+     *
+     * data: {"choices":[{"delta":{"content":"好"},"finish_reason":null}]}
+     *
+     * data: {"choices":[{"delta":{"content":"！"},"finish_reason":"stop"}]}
+     * data: [DONE]
+     */
     static ParsedEvent parseLine(String line, Gson gson, boolean reasoningEnabled) {
         if (line == null || line.isBlank()) {
             return ParsedEvent.empty();
         }
 
+        // ① 去除 "data:" 前缀
         String payload = line.trim();
         if (payload.startsWith(DATA_PREFIX)) {
             payload = payload.substring(DATA_PREFIX.length()).trim();
         }
+        // ② 检查是否是结束标记
         if (DONE_MARKER.equalsIgnoreCase(payload)) {
             return ParsedEvent.done();
         }
 
+        // ③ 解析 JSON
         JsonObject obj = gson.fromJson(payload, JsonObject.class);
         JsonArray choices = obj.getAsJsonArray("choices");
         if (choices == null || choices.isEmpty()) {
             return ParsedEvent.empty();
         }
 
+        // ④ 提取第一个 choice
         JsonObject choice0 = choices.get(0).getAsJsonObject();
+        // ⑤ 提取内容（从 delta 或 message 字段）
         String content = extractText(choice0, "content");
         String reasoning = reasoningEnabled ? extractText(choice0, "reasoning_content") : null;
+        // ⑥ 检查是否完成 （上面的结束标志是全部结束 最后的这个是标识信息传输完毕）
         boolean completed = hasFinishReason(choice0);
 
         return new ParsedEvent(content, reasoning, completed);
     }
 
+    /**
+     * 检查 choice 是否完成
+     *
+     * @param choice choice 对象
+     * @return 是否完成
+     */
     private static boolean hasFinishReason(JsonObject choice) {
         if (choice == null || !choice.has("finish_reason")) {
             return false;
@@ -69,10 +98,18 @@ final class OpenAIStyleSseParser {
         return finishReason != null && !finishReason.isJsonNull();
     }
 
+    /**
+     * 提取内容
+     *
+     * @param choice choice 对象
+     * @param fieldName 字段名
+     * @return 内容
+     */
     private static String extractText(JsonObject choice, String fieldName) {
         if (choice == null) {
             return null;
         }
+        // 优先从 delta 中提取（流式场景）
         if (choice.has("delta") && choice.get("delta").isJsonObject()) {
             JsonObject delta = choice.getAsJsonObject("delta");
             if (delta.has(fieldName)) {
@@ -82,6 +119,7 @@ final class OpenAIStyleSseParser {
                 }
             }
         }
+        // 备选从 message 中提取（某些模型可能这样返回）
         if (choice.has("message") && choice.get("message").isJsonObject()) {
             JsonObject message = choice.getAsJsonObject("message");
             if (message.has(fieldName)) {
@@ -94,6 +132,9 @@ final class OpenAIStyleSseParser {
         return null;
     }
 
+    /**
+     * 解析结果
+     */
     record ParsedEvent(String content, String reasoning, boolean completed) {
 
         static ParsedEvent empty() {

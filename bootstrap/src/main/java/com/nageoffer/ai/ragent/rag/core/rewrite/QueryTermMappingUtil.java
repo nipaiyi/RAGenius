@@ -36,6 +36,7 @@ public class QueryTermMappingUtil {
         int targetLen = targetTerm.length();
 
         while (idx < len) {
+            // ① 查找下一个 sourceTerm 出现的位置
             int hit = text.indexOf(sourceTerm, idx);
             if (hit < 0) {
                 // 后面没有命中，整体拷贝

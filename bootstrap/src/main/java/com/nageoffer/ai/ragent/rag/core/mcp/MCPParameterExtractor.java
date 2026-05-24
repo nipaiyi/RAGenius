@@ -21,6 +21,7 @@ import java.util.Map;
 
 /**
  * MCP 参数提取器接口
+ * 从用户自然语言问题中提取工具所需的结构化参数
  */
 public interface MCPParameterExtractor {
 

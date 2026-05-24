@@ -32,7 +32,7 @@ public interface ConversationMemoryService {
      *
      * @param conversationId 对话ID
      * @param userId         用户ID
-     * @return 对话历史消息列表（包含摘要和历史记录）
+     * @return 对话历史消息列表（包含摘要和历史记录）这句话很重要 因为要压缩所以有摘要  但是还要保留n伦的历史记录 两个记录分表保存
      */
     List<ChatMessage> load(String conversationId, String userId);
 
@@ -58,8 +58,8 @@ public interface ConversationMemoryService {
      * @return 包含追加前的历史记录
      */
     default List<ChatMessage> loadAndAppend(String conversationId, String userId, ChatMessage message) {
-        List<ChatMessage> history = load(conversationId, userId);
-        append(conversationId, userId, message);
-        return history;
+        List<ChatMessage> history = load(conversationId, userId); // ① 先加载历史
+        append(conversationId, userId, message);                // ② 再追加当前消息
+        return history;                                         // ③ 返回追加前的历史  注意这里返回的是追加前的历史
     }
 }

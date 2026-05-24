@@ -57,24 +57,36 @@ public class S3FileStorageService implements FileStorageService {
     @Override
     @SneakyThrows
     public StoredFileDTO upload(String bucketName, MultipartFile file) {
+        // ========== 步骤 1：基础校验 ==========
+        // 验证 bucket 名称是否为空
         validateBucketName(bucketName);
         Assert.isFalse(file == null || file.isEmpty(), "上传文件不能为空");
 
+        // ========== 步骤 2：获取文件元信息 ==========
+        // 获取文件名
         String originalFilename = file.getOriginalFilename();
         long size = file.getSize();
 
-        // TIKA 只读流的前几 KB 来探测类型，不会加载整个文件
+        // ========== 步骤 3：真实文件类型检测（防止后缀篡改）==========
+        // TIKA 只读流的前几 KB 来探测类型，不会加载整个文件  通过前几比特数据 检测文件类型是否与后缀相符 因为可能修改后缀来传输 这样就可能有问题
+        // 判断真实的mime类型
         String detectedContentType;
         try (InputStream is = file.getInputStream()) {
+            // Tika 只读取前几 KB 来探测类型，不会加载整个文件
             detectedContentType = TIKA.detect(is, originalFilename);
         }
 
+        // ========== 步骤 4：流式上传到 S3 ==========
         // MultipartFile.getInputStream() 每次调用都返回新流（从底层临时文件重新打开），无需再创建临时文件
         try (InputStream is = file.getInputStream()) {
             return streamUploadToS3(bucketName, is, size, originalFilename, detectedContentType);
         }
     }
 
+    /**
+     * 这是url 上传文件
+     * 通过 MultipartFile 上传文件
+     */
     @Override
     @SneakyThrows
     public StoredFileDTO upload(String bucketName, InputStream content, long size, String originalFilename, String contentType) {
@@ -122,19 +134,21 @@ public class S3FileStorageService implements FileStorageService {
     @SneakyThrows
     private StoredFileDTO streamUploadToS3(String bucketName, InputStream inputStream,
                                            long size, String originalFilename,
-                                           String detectedContentType) {
+                                           String detectedContentType)
+    {
+        // 生成 S3 Key
         String s3Key = generateS3Key(originalFilename);
 
-        // 1. 生成预签名 URL（纯 CPU 计算，无 IO）
+        // 1. 生成预签名 URL（纯 CPU 计算，无 IO） 如果使用传统方法会把整个文件都加载到内存 生成预签名 URL（只是计算签名，不上传内容）
         PresignedPutObjectRequest presignedReq = s3Presigner.presignPutObject(p -> p
-                .signatureDuration(PRESIGN_DURATION)
+                .signatureDuration(PRESIGN_DURATION) // 10 分钟有效期
                 .putObjectRequest(PutObjectRequest.builder()
                         .bucket(bucketName)
                         .key(s3Key)
                         .contentType(detectedContentType)
                         .build()));
 
-        // 2. 流式上传
+        // 2. 流式上传 （只使用很小的缓冲区）
         streamPutViaPresignedUrl(presignedReq, inputStream, size, detectedContentType);
 
         // 3. 构建返回结果
@@ -167,28 +181,35 @@ public class S3FileStorageService implements FileStorageService {
 
     /**
      * 使用预签名 URL 执行 HTTP PUT 流式上传
+     * @param presignedReq 预签名请求
+     * @param inputStream 输入流
+     * @param size 文件大小
+     * @param contentType 文件类型
      */
     private void streamPutViaPresignedUrl(PresignedPutObjectRequest presignedReq,
                                           InputStream inputStream,
                                           long size,
-                                          String contentType) throws IOException {
+                                          String contentType) throws IOException
+    {
+        // 创建 HTTP 连接 为何没使用 OkHttpClient  因为 HttpURLConnection 默认使用 chunked 编码
         HttpURLConnection conn = (HttpURLConnection) presignedReq.url().openConnection();
         try {
+            //设置请求参数
             conn.setDoOutput(true);
             conn.setRequestMethod("PUT");
             conn.setFixedLengthStreamingMode(size);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
 
+            //这行是把“签名时承诺的请求头”同步到真实请求，保证 S3 验签通过。
             presignedReq.signedHeaders()
                     .forEach((k, vs) -> vs.forEach(v -> conn.addRequestProperty(k, v)));
 
             if (contentType != null && !contentType.isBlank()) {
                 conn.setRequestProperty("Content-Type", contentType);
             }
-
             try (OutputStream out = conn.getOutputStream()) {
-                inputStream.transferTo(out);
+                inputStream.transferTo(out); //流式写入（transferTo 使用内部缓冲区，不会一次性加载）
             }
 
             int code = conn.getResponseCode();
@@ -199,6 +220,7 @@ public class S3FileStorageService implements FileStorageService {
                         code, presignedReq.url(), errorBody));
             }
         } finally {
+            //确保连接释放
             conn.disconnect();
         }
     }
@@ -235,23 +257,53 @@ public class S3FileStorageService implements FileStorageService {
     private record S3Location(String bucket, String key) {
     }
 
+    /**
+     * 提取文件后缀
+     */
     private String extractSuffix(String filename) {
         if (filename == null) return "";
         int idx = filename.lastIndexOf('.');
         return (idx < 0 || idx == filename.length() - 1) ? "" : filename.substring(idx + 1).trim();
     }
 
+    /**
+     * 生成 S3 Key
+     */
     private String generateS3Key(String originalFilename) {
+        // 获得文件后缀
         String suffix = extractSuffix(originalFilename);
         UUID uuid = UUID.randomUUID();
+        // 把 UUID 的 128 位转换成 32 位十六进制字符串 去掉标准格式的连字符，更简洁   因为你看550e8400-e29b-41d4-a716-446655440000（36字符）
+        // 这种就是标准的uuid 不简洁  550e8400e29b41d4a716446655440000 这是去掉后
         String key = String.format("%016x%016x", uuid.getMostSignificantBits(), uuid.getLeastSignificantBits());
         return suffix.isBlank() ? key : key + "." + suffix;
     }
 
+    /**
+     * 校验 bucketName 是否符合 S3 命名规范。
+     * <p>
+     * S3 bucket 命名规则（同时兼容 Milvus Collection 命名）:
+     * - 只能包含小写字母、数字和连字符（-）
+     * - 不能包含下划线（_）或大写字母
+     * - 必须以小写字母或数字开头和结尾
+     * - 长度在 3-63 之间
+     * - 不能是 IP 地址格式
+     */
     private void validateBucketName(String bucketName) {
         Assert.notBlank(bucketName, "bucketName 不能为空");
+        Assert.isTrue(bucketName.length() >= 3 && bucketName.length() <= 63,
+                "bucketName 长度必须在 3-63 之间，当前: " + bucketName.length());
+        Assert.isTrue(bucketName.matches("^[a-z0-9][a-z0-9\\-]*[a-z0-9]$|^[a-z0-9]$"),
+                "bucketName 只能包含小写字母、数字和连字符（-），且必须以字母或数字开头和结尾，当前: " + bucketName);
+        Assert.isTrue(!bucketName.matches("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$"),
+                "bucketName 不能是 IP 地址格式，当前: " + bucketName);
+        Assert.isTrue(!bucketName.contains("--"),
+                "bucketName 不能包含连续连字符（--），当前: " + bucketName);
     }
 
+    /**
+     * 构建 StoredFileDTO
+     */
     private StoredFileDTO buildStoredFileDTO(String url, String originalFilename,
                                              String contentType, long size) {
         String detectedType = FileTypeDetector.detectType(originalFilename, contentType);

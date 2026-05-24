@@ -29,10 +29,11 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
 /**
- * 意图定向检索通道
+ * 意图定向检索通道  在指定的知识库中检索（精确打击） 依旧是向量检索
  * <p>
  * 基于意图识别结果，在特定知识库中进行定向检索
  * 这是最精确的检索方式，优先级最高
@@ -68,13 +69,13 @@ public class IntentDirectedSearchChannel implements SearchChannel {
             return false;
         }
 
-        // 检查是否有 KB 意图（而不仅仅是有意图）
+        // 先检查是否有意图
         if (CollUtil.isEmpty(context.getIntents())) {
             return false;
         }
 
         // 提取 KB 意图，只有存在 KB 意图时才启用
-        List<NodeScore> kbIntents = extractKbIntents(context);
+        List<NodeScore> kbIntents = extractKbIntents(context); //过滤掉置信度不够的意图
         return CollUtil.isNotEmpty(kbIntents);
     }
 
@@ -83,7 +84,7 @@ public class IntentDirectedSearchChannel implements SearchChannel {
         long startTime = System.currentTimeMillis();
 
         try {
-            // 提取 KB 意图
+            // 提取 KB 意图 所有置信度达标并且为KB意图的意图 对应问题中的所有子问题的
             List<NodeScore> kbIntents = extractKbIntents(context);
 
             if (CollUtil.isEmpty(kbIntents)) {
@@ -100,15 +101,16 @@ public class IntentDirectedSearchChannel implements SearchChannel {
             log.info("执行意图定向检索，识别出 {} 个 KB 意图", kbIntents.size());
 
             // 并行检索所有意图对应的知识库
+            // TopK 倍数是为了多找到一个chunks 因为可能会命中不同的意图 每个意图都会返回自己的top-k 但是会被过滤掉重复的很多 导致召回的比较少 rerank只能从比较少的chunks中挑选
             int topKMultiplier = properties.getChannels().getIntentDirected().getTopKMultiplier();
             List<RetrievedChunk> allChunks = retrieveByIntents(
-                    context.getMainQuestion(),
-                    kbIntents,
-                    context.getTopK(),
-                    topKMultiplier
+                    context.getMainQuestion(), //重写后的问题
+                    kbIntents, // 所有符合的意图
+                    context.getTopK(), // topK
+                    topKMultiplier // topK 倍数
             );
 
-            // 计算置信度（基于意图分数）
+            // 计算置信度（基于意图分数） 其实就是所有命中意图节点中分数最高的那个
             double confidence = kbIntents.stream()
                     .mapToDouble(NodeScore::getScore)
                     .max()

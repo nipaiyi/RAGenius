@@ -57,7 +57,7 @@ public class MultiQuestionRewriteService implements QueryRewriteService {
     @Override
     @RagTraceNode(name = "query-rewrite", type = "REWRITE")
     public String rewrite(String userQuestion) {
-        return rewriteAndSplit(userQuestion).rewrittenQuestion();
+        return rewriteAndSplit(userQuestion).rewrittenQuestion();  //这里只返回了改写结果 没问题 因为这里只负责改写
     }
 
     @Override
@@ -65,17 +65,22 @@ public class MultiQuestionRewriteService implements QueryRewriteService {
         return rewriteAndSplit(userQuestion);
     }
 
+    /**
+     * 可选：改写 + 拆分多问句，支持会话历史
+     */
     @Override
     @RagTraceNode(name = "query-rewrite-and-split", type = "REWRITE")
     public RewriteResult rewriteWithSplit(String userQuestion, List<ChatMessage> history) {
         if (!ragConfigProperties.getQueryRewriteEnabled()) {
-            String normalized = queryTermMappingService.normalize(userQuestion);
-            List<String> subs = ruleBasedSplit(normalized);
+            //不调llm 如果我不使用LLM进行改写的话 即使传过来历史也不会根据一些历史信息改问题 所以传过来的历史也就没有意义了 当前“非 LLM 模式”只做词面处理，不做语义级上下文改写。
+            String normalized = queryTermMappingService.normalize(userQuestion);//术语归一化 其实就是把一些常见的词给替换成专用的
+            List<String> subs = ruleBasedSplit(normalized);//规则拆分 无非就是按照一些常见的分隔符把问题拆成几个子问题  这种方式比较粗暴 但是在没有 LLM 的情况下也是个不错的选择
             return new RewriteResult(normalized, subs);
         }
+        //术语归一化
+        String normalizedQuestion = queryTermMappingService.normalize(userQuestion); //其实就是把一些常见的词给替换成专用的
 
-        String normalizedQuestion = queryTermMappingService.normalize(userQuestion);
-
+        //这就的调用咯 llm智能改写
         return callLLMRewriteAndSplit(normalizedQuestion, userQuestion, history);
     }
 
@@ -85,26 +90,28 @@ public class MultiQuestionRewriteService implements QueryRewriteService {
     private RewriteResult rewriteAndSplit(String userQuestion) {
         // 开关关闭：直接做规则归一化 + 规则拆分
         if (!ragConfigProperties.getQueryRewriteEnabled()) {
-            String normalized = queryTermMappingService.normalize(userQuestion);
-            List<String> subs = ruleBasedSplit(normalized);
+            //不调llm
+            String normalized = queryTermMappingService.normalize(userQuestion); //术语归一化 其实就是把一些常见的词给替换成专用的
+            List<String> subs = ruleBasedSplit(normalized); //规则拆分
             return new RewriteResult(normalized, subs);
         }
-
+        //这就的调用咯 llm智能改写
         String normalizedQuestion = queryTermMappingService.normalize(userQuestion);
 
         return callLLMRewriteAndSplit(normalizedQuestion, userQuestion, List.of());
-
-        // 兜底：使用归一化结果 + 规则拆分
     }
 
+    /**
+     * 调用 LLM 智能改写 + 拆分
+     */
     private RewriteResult callLLMRewriteAndSplit(String normalizedQuestion,
                                                  String originalQuestion,
                                                  List<ChatMessage> history) {
-        String systemPrompt = promptTemplateLoader.load(QUERY_REWRITE_AND_SPLIT_PROMPT_PATH);
+        String systemPrompt = promptTemplateLoader.load(QUERY_REWRITE_AND_SPLIT_PROMPT_PATH); //系统提示词
         ChatRequest req = buildRewriteRequest(systemPrompt, normalizedQuestion, history);
 
         try {
-            String raw = llmService.chat(req);
+            String raw = llmService.chat(req);  //这里返回的是一次完整的回答 不是流式输出 这里调 LLM 是为了把“原始用户问句”转成更适合检索和路由的结构化结果，不只是改写一句话
             RewriteResult parsed = parseRewriteAndSplit(raw);
 
             if (parsed != null) {
@@ -123,10 +130,13 @@ public class MultiQuestionRewriteService implements QueryRewriteService {
             log.warn("查询改写+拆分 LLM 调用失败，使用归一化问题兜底 - question={}，normalizedQuestion={}", originalQuestion, normalizedQuestion, e);
         }
 
-        // 统一兜底逻辑
+        // 统一兜底逻辑 如果 LLM 调用或解析失败，至少返回归一化后的单一问题，避免整个流程中断
         return new RewriteResult(normalizedQuestion, List.of(normalizedQuestion));
     }
 
+    /**
+     * 构建 LLM 改写请求
+     */
     private ChatRequest buildRewriteRequest(String systemPrompt,
                                             String question,
                                             List<ChatMessage> history) {
@@ -156,13 +166,19 @@ public class MultiQuestionRewriteService implements QueryRewriteService {
                 .build();
     }
 
-
+    /**
+     * 解析 LLM 改写 + 拆分结果
+     */
     private RewriteResult parseRewriteAndSplit(String raw) {
         try {
-            // 移除可能存在的 Markdown 代码块标记
-            String cleaned = LLMResponseCleaner.stripMarkdownCodeFence(raw);
+            // 从 LLM 原始响应中提取 JSON（自动去除 Markdown 代码块 + 前后文字）
+            String json = LLMResponseCleaner.extractJsonObject(raw);
+            if (StrUtil.isBlank(json) || !json.startsWith("{")) {
+                log.warn("改写结果中未找到 JSON 对象，raw={}", raw);
+                return null;
+            }
 
-            JsonElement root = JsonParser.parseString(cleaned);
+            JsonElement root = JsonParser.parseString(json);
             if (!root.isJsonObject()) {
                 return null;
             }
@@ -188,6 +204,7 @@ public class MultiQuestionRewriteService implements QueryRewriteService {
             }
             return new RewriteResult(rewrite, subs);
         } catch (Exception e) {
+            // LLM 返回了无法解析的内容（如纯自然语言回答），这是 Prompt 约束力的信号
             log.warn("解析改写+拆分结果失败，raw={}", raw, e);
             return null;
         }
