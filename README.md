@@ -1,4 +1,4 @@
-# Ragent AI
+# RAGenius
 
 ![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)
 ![Java](https://img.shields.io/badge/Java-17-ff7f2a.svg)
@@ -6,19 +6,18 @@
 ![Milvus](https://img.shields.io/badge/Milvus-2.6.x-00b3ff.svg)
 ![React](https://img.shields.io/badge/React-18-61dafb.svg)
 
-> 从 0 到 1 纯手工打造，一套真正能落地、经得起推敲的 Agentic RAG 系统。深入底层设计细节，覆盖全链路核心能力。配套完整的 RAG 学习路线、项目实战、部署教程与简历写法。
+> RAGenius 是我基于开源项目 [Ragent AI](https://github.com/nageoffer/ragent) 拉取、部署和二次开发的个人学习项目，用于记录 Agentic RAG 系统的工程实践、功能调试和后续改造。
 
-新年气象，2026 年春节假期最后一天，企业级 AI RAG 正式发布！
+原项目 Ragent AI 是一套覆盖检索、意图识别、模型路由、MCP 工具调用、知识库管理和链路追踪的 Agentic RAG 系统。
 
-作为拿个 offer 社群在 AI 领域的第一个项目，从架构设计到每一行代码都反复打磨，质量标准对齐之前 12306、短链接等项目，不砸自己招牌。
+本仓库保留原项目的核心技术说明，并以个人学习、部署验证和二次开发为主要用途。
 
 ## 项目介绍
 
-先和大家说一声，**项目开源地址认准 GitHub**，别走丢啦 👀 后续源码更新、版本发布、问题修复，优先同步 GitHub。
+如果你想系统补上 RAG / Agent / MCP 这块知识，或者想做一个真正能跑起来、能继续扩展的 AI 项目，Ragent 提供的不是一个简单 Demo，而是一套更接近真实工程落地的完整实践。
 
-如果你想系统补上 RAG / Agent / MCP 这块知识，或者想做一个真正能写进简历、面试里聊得起来的 AI 项目，Ragent 希望给你的，不只是一个能跑起来的 Demo，而是一套更接近真实工程落地的完整实践。
-
-- **GitHub**：[https://github.com/nageoffer/ragent](https://github.com/nageoffer/ragent)
+- **当前仓库**：[https://github.com/nipaiyi/RAGenius](https://github.com/nipaiyi/RAGenius)
+- **原开源项目**：[https://github.com/nageoffer/ragent](https://github.com/nageoffer/ragent)
 - **🌟官方文档（项目讲解、快速启动等）**：[https://nageoffer.com/ragent](https://nageoffer.com/ragent)
 
 问答页面预览图：
@@ -39,15 +38,15 @@
 - **管理后台**：`React` 管理界面，覆盖知识库管理、意图树编辑、入库监控、链路追踪、系统设置。
 
 > [!NOTE]
-> **如果觉得项目有帮助，欢迎顺手点个 Star ⭐ 支持一下呀**。你的每一个 Star，都是我持续打磨这个项目的动力 💪
+> **如果这个仓库对你了解 RAG / Agent / MCP 工程实践有帮助，欢迎顺手点个 Star ⭐**。
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=nageoffer%2Fragent&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=nipaiyi%2FRAGenius&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/image?repos=nageoffer/ragent&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/image?repos=nageoffer/ragent&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/image?repos=nageoffer/ragent&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/image?repos=nipaiyi/RAGenius&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/image?repos=nipaiyi/RAGenius&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/image?repos=nipaiyi/RAGenius&type=date&legend=top-left" />
  </picture>
 </a>
 
